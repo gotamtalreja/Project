@@ -10,6 +10,16 @@ let _transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 const SMTP_TIMEOUT_MS = 8000;
 
+const getFromAddress = (): string => {
+    if (process.env.EMAIL_FROM) {
+        return process.env.EMAIL_FROM;
+    }
+    if (process.env.RESEND_API_KEY) {
+        return 'Student Showcase <beth.t@example.com>';
+    }
+    return `Student Showcase <${process.env.EMAIL_USER}>`;
+};
+
 const getTransporter = () => {
     if (!_transporter) {
         const port = Number(process.env.EMAIL_PORT) || 465;
@@ -33,16 +43,65 @@ const getTransporter = () => {
     return _transporter;
 };
 
-const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-        console.warn('EMAIL_USER/EMAIL_PASS not set; skipping email send');
+const sendViaResend = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) {
         return false;
     }
+
+    const to = mailOptions.to;
+    const recipients = Array.isArray(to) ? to.map(String) : [String(to)];
+
+    const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            from: mailOptions.from,
+            to: recipients,
+            subject: mailOptions.subject,
+            html: mailOptions.html,
+        }),
+    });
+
+    if (!response.ok) {
+        const detail = await response.text();
+        console.error('Resend API error:', response.status, detail);
+        return false;
+    }
+
+    return true;
+};
+
+const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
+    const payload = {
+        ...mailOptions,
+        from: getFromAddress(),
+    };
+
+    if (process.env.RESEND_API_KEY) {
+        try {
+            const sent = await sendViaResend(payload);
+            if (sent) {
+                return true;
+            }
+        } catch (error) {
+            console.error('Resend send failed:', error);
+        }
+    }
+
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+        console.warn('No Resend API key or SMTP credentials; email not sent');
+        return false;
+    }
+
     try {
-        await getTransporter().sendMail(mailOptions);
+        await getTransporter().sendMail(payload);
         return true;
     } catch (error) {
-        console.error('Email send failed:', error);
+        console.error('SMTP send failed:', error);
         return false;
     }
 };
@@ -57,7 +116,7 @@ export const sendVerificationEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: `"Student Showcase" <${process.env.EMAIL_USER}>`,
+        from: getFromAddress(),
         to: email,
         subject: '✉️ Verify Your Email - Student Showcase',
         html: `
@@ -137,7 +196,7 @@ export const sendPasswordResetEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: `"Student Showcase" <${process.env.EMAIL_USER}>`,
+        from: getFromAddress(),
         to: email,
         subject: '🔑 Reset Your Password - Student Showcase',
         html: `
@@ -217,7 +276,7 @@ export const sendProjectSubmittedEmail = async (
     const safeProjectName = escapeHtml(projectName);
 
     const mailOptions = {
-        from: `"Student Showcase" <${process.env.EMAIL_USER}>`,
+        from: getFromAddress(),
         to: adminEmail,
         subject: `📋 New Project Submitted - ${safeProjectName}`,
         html: `
@@ -258,7 +317,7 @@ export const sendProjectApprovalEmail = async (
     const safeRemarks = remarks ? escapeHtml(remarks) : '';
 
     const mailOptions = {
-        from: `"Student Showcase" <${process.env.EMAIL_USER}>`,
+        from: getFromAddress(),
         to: studentEmail,
         subject: `${isApproved ? '✅' : '❌'} Project "${safeProjectName}" ${isApproved ? 'Approved' : 'Rejected'}`,
         html: `
@@ -297,7 +356,7 @@ export const sendProjectAssignedEmail = async (
     const safeProjectName = escapeHtml(projectName);
 
     const mailOptions = {
-        from: `"Student Showcase" <${process.env.EMAIL_USER}>`,
+        from: getFromAddress(),
         to: instructorEmail,
         subject: `📚 New Project Assigned - ${safeProjectName}`,
         html: `
@@ -334,7 +393,7 @@ export const sendInstructorApprovalEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: `"Student Showcase" <${process.env.EMAIL_USER}>`,
+        from: getFromAddress(),
         to: email,
         subject: '✅ Your Instructor Account Has Been Approved!',
         html: `
@@ -373,7 +432,7 @@ export const sendInstructorRejectionEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: `"Student Showcase" <${process.env.EMAIL_USER}>`,
+        from: getFromAddress(),
         to: email,
         subject: '❌ Your Instructor Account Registration',
         html: `

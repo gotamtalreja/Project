@@ -59,6 +59,11 @@ const SignupPage: React.FC = () => {
 
             showToast('success', result.message || 'Account created!');
 
+            if (result.needsVerification) {
+                setEmailSent(true);
+                return;
+            }
+
             if (result.pendingApproval) {
                 navigate('/login');
                 return;
@@ -71,11 +76,6 @@ const SignupPage: React.FC = () => {
                         ? '/instructor/dashboard'
                         : '/dashboard';
                 navigate(destination);
-                return;
-            }
-
-            if (result.needsVerification) {
-                setEmailSent(true);
                 return;
             }
 
