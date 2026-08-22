@@ -57,13 +57,29 @@ const SignupPage: React.FC = () => {
                 role: formData.role,
             });
 
+            showToast('success', result.message || 'Account created!');
+
+            if (result.pendingApproval) {
+                navigate('/login');
+                return;
+            }
+
+            if (result.user) {
+                const destination = result.user.role === 'admin'
+                    ? '/admin/dashboard'
+                    : result.user.role === 'instructor'
+                        ? '/instructor/dashboard'
+                        : '/dashboard';
+                navigate(destination);
+                return;
+            }
+
             if (result.needsVerification) {
                 setEmailSent(true);
-                showToast('success', result.message);
-            } else {
-                showToast('success', result.message || 'Account created. You can log in now.');
-                navigate('/login');
+                return;
             }
+
+            navigate('/login');
         } catch (error: any) {
             showToast('error', error.message || 'Signup failed');
         } finally {

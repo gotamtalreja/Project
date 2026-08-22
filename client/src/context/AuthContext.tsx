@@ -6,7 +6,7 @@ interface AuthContextType {
     isAuthenticated: boolean;
     isLoading: boolean;
     login: (data: LoginData) => Promise<AuthUser>;
-    signup: (data: SignupData) => Promise<{ needsVerification: boolean; message: string }>;
+    signup: (data: SignupData) => Promise<{ needsVerification: boolean; message: string; user?: AuthUser; pendingApproval?: boolean }>;
     googleLogin: (token: string, role?: string) => Promise<AuthUser>;
     logout: () => Promise<void>;
 }
@@ -55,12 +55,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
     };
 
-    const signup = async (data: SignupData): Promise<{ needsVerification: boolean; message: string }> => {
+    const signup = async (data: SignupData): Promise<{ needsVerification: boolean; message: string; user?: AuthUser; pendingApproval?: boolean }> => {
         try {
             const response = await authAPI.signup(data);
+            const nextUser = response.data?.user;
+            if (nextUser) {
+                setUser(nextUser);
+            }
             return {
-                needsVerification: response.needsVerification || false,
-                message: response.message
+                needsVerification: Boolean(response.needsVerification),
+                message: response.message,
+                user: nextUser,
+                pendingApproval: response.pendingApproval,
             };
         } catch (error: any) {
             throw new Error(error.response?.data?.message || 'Signup failed');

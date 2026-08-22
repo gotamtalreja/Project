@@ -69,6 +69,30 @@ const issueSession = (res: Response, user: { _id: unknown; name: string; email: 
     return toAuthUser(user);
 };
 
+const completeSignupSession = async (
+    res: Response,
+    user: { _id: unknown; name: string; email: string; role: string; avatar?: string; isApproved?: boolean },
+    status: 200 | 201
+): Promise<void> => {
+    if (user.role === 'instructor' && !user.isApproved) {
+        res.status(status).json({
+            success: true,
+            message: 'Account created. Your instructor account is pending admin approval.',
+            needsVerification: false,
+            pendingApproval: true,
+        });
+        return;
+    }
+
+    const authUser = issueSession(res, user);
+    res.status(status).json({
+        success: true,
+        message: 'Welcome! Your account is ready.',
+        needsVerification: false,
+        data: { user: authUser },
+    });
+};
+
 const verifyGoogleIdToken = async (idToken: string) => {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     if (!clientId) {
@@ -116,17 +140,13 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
                 const token = existingUser.generateVerificationToken();
                 await existingUser.save();
 
-                const emailed = await sendVerificationEmail(email, existingUser.name, token);
+        const emailed = await sendVerificationEmail(email, existingUser.name, token);
                 if (!emailed) {
                     existingUser.isVerified = true;
                     existingUser.verificationToken = undefined;
                     existingUser.verificationTokenExpires = undefined;
                     await existingUser.save();
-                    res.status(200).json({
-                        success: true,
-                        message: 'Account ready. You can log in now.',
-                        needsVerification: false
-                    });
+                    await completeSignupSession(res, existingUser, 200);
                     return;
                 }
 
@@ -165,11 +185,7 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
             user.verificationToken = undefined;
             user.verificationTokenExpires = undefined;
             await user.save();
-            res.status(201).json({
-                success: true,
-                message: 'Account created. You can log in now.',
-                needsVerification: false
-            });
+            await completeSignupSession(res, user, 201);
             return;
         }
 

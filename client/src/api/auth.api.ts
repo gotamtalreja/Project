@@ -32,6 +32,10 @@ export interface SignupResponse {
     success: boolean;
     message: string;
     needsVerification: boolean;
+    pendingApproval?: boolean;
+    data?: {
+        user: AuthUser;
+    };
 }
 
 export interface VerifyEmailResponse {
