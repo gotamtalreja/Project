@@ -8,7 +8,7 @@ const typeIcons: Record<string, React.ReactNode> = {
     new_project: <FileCheck className="h-4 w-4 text-blue-400" />,
     project_approved: <Check className="h-4 w-4 text-green-400" />,
     project_rejected: <FileX className="h-4 w-4 text-red-400" />,
-    new_instructor: <UserPlus className="h-4 w-4 text-purple-400" />,
+    new_instructor: <UserPlus className="h-4 w-4 text-primary" />,
     project_assigned: <Briefcase className="h-4 w-4 text-cyan-400" />,
 };
 
@@ -110,7 +110,7 @@ const NotificationBell: React.FC = () => {
             >
                 <Bell className="h-5 w-5" />
                 {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white text-[10px] font-bold flex items-center justify-center animate-pulse">
+                    <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
                         {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                 )}

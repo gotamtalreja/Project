@@ -60,6 +60,14 @@ const AppRoutes: React.FC = () => {
                     </ProtectedRoute>
                 }
             />
+            <Route
+                path="/dashboard/projects/:id/edit"
+                element={
+                    <ProtectedRoute allowedRoles={['student']}>
+                        <UploadProject />
+                    </ProtectedRoute>
+                }
+            />
 
             {/* Instructor Routes */}
             <Route

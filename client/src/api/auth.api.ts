@@ -12,17 +12,19 @@ export interface LoginData {
     password: string;
 }
 
+export interface AuthUser {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    avatar?: string;
+}
+
 export interface AuthResponse {
     success: boolean;
     message: string;
     data: {
-        token: string;
-        user: {
-            id: string;
-            name: string;
-            email: string;
-            role: string;
-        };
+        user: AuthUser;
     };
 }
 
@@ -40,7 +42,6 @@ export interface VerifyEmailResponse {
 export interface Instructor {
     _id: string;
     name: string;
-    email: string;
 }
 
 export const authAPI = {
@@ -59,13 +60,22 @@ export const authAPI = {
         return response.data;
     },
 
+    getMe: async (): Promise<AuthUser> => {
+        const response = await api.get('/auth/me');
+        return response.data.data.user;
+    },
+
+    logout: async (): Promise<void> => {
+        await api.post('/auth/logout');
+    },
+
     getInstructors: async (): Promise<Instructor[]> => {
         const response = await api.get('/auth/instructors');
         return response.data.data;
     },
 
     verifyEmail: async (token: string): Promise<VerifyEmailResponse> => {
-        const response = await api.get(`/auth/verify-email/${token}`);
+        const response = await api.post(`/auth/verify-email/${token}`);
         return response.data;
     },
 
@@ -84,7 +94,6 @@ export const authAPI = {
         return response.data;
     },
 
-    // Admin: instructor approval
     getPendingInstructors: async (): Promise<{ _id: string; name: string; email: string; createdAt: string }[]> => {
         const response = await api.get('/auth/admin/pending-instructors');
         return response.data.data;

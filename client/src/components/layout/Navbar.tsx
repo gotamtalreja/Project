@@ -18,9 +18,9 @@ const Navbar: React.FC = () => {
         setShowLogoutConfirm(true);
     };
 
-    const confirmLogout = () => {
+    const confirmLogout = async () => {
         setShowLogoutConfirm(false);
-        logout();
+        await logout();
         navigate('/');
         setMobileMenuOpen(false);
     };
@@ -39,8 +39,8 @@ const Navbar: React.FC = () => {
                 <div className="flex h-16 items-center justify-between">
                     {/* Logo */}
                     <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-                        <div className="bg-gradient-to-r from-purple-500 to-pink-500 p-2 rounded-lg">
-                            <Rocket className="h-6 w-6 text-white" />
+                            <div className="bg-gradient-to-r from-teal-400 to-cyan-400 p-2 rounded-lg">
+                            <Rocket className="h-6 w-6 text-white dark:text-[#071412]" />
                         </div>
                         <span className="font-bold text-xl hidden sm:inline-block">ProjectShowcase</span>
                     </Link>

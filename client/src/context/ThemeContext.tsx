@@ -13,7 +13,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const [theme, setThemeState] = useState<Theme>(() => {
         const stored = localStorage.getItem('theme') as Theme;
-        return stored || 'system';
+        return stored || 'dark';
     });
 
     const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>('light');

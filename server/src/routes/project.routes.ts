@@ -4,21 +4,22 @@ import {
     getAllProjects,
     getProjectById,
     createProject,
+    updateProject,
     getStudentProjects,
     getInstructorProjects,
     addFeedback,
     toggleLike,
     getAllProjectsAdmin,
     getPendingProjects,
+    getAdminStats,
     reviewProject
 } from '../controllers/project.controller';
-import { authMiddleware } from '../middleware/auth.middleware';
+import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth.middleware';
 import { roleMiddleware } from '../middleware/role.middleware';
 import { validate } from '../middleware/validation.middleware';
 
 const router = Router();
 
-// Validation rules
 const createProjectValidation = [
     body('projectName').trim().notEmpty().withMessage('Project name is required').isLength({ min: 3 }).withMessage('Project name must be at least 3 characters'),
     body('groupMembers').isArray({ min: 1 }).withMessage('At least one group member is required'),
@@ -42,24 +43,21 @@ const reviewValidation = [
     validate
 ];
 
-// Admin routes (must be before /:id to avoid conflicts)
+router.get('/admin/stats', authMiddleware, roleMiddleware('admin'), getAdminStats);
 router.get('/admin/all', authMiddleware, roleMiddleware('admin'), getAllProjectsAdmin);
 router.get('/admin/pending', authMiddleware, roleMiddleware('admin'), getPendingProjects);
 router.put('/:id/review', authMiddleware, roleMiddleware('admin'), reviewValidation, reviewProject);
 
-// Student routes (protected)
 router.get('/student/my-projects', authMiddleware, roleMiddleware('student'), getStudentProjects);
 router.post('/', authMiddleware, roleMiddleware('student'), createProjectValidation, createProject);
+router.put('/:id', authMiddleware, roleMiddleware('student'), createProjectValidation, updateProject);
 
-// Instructor routes (protected)
 router.get('/instructor/assigned', authMiddleware, roleMiddleware('instructor'), getInstructorProjects);
 router.put('/:id/feedback', authMiddleware, roleMiddleware('instructor'), feedbackValidation, addFeedback);
 
-// Like route (any authenticated user)
 router.post('/:id/like', authMiddleware, toggleLike);
 
-// Public routes (must be last since /:id is a catch-all pattern)
-router.get('/', getAllProjects);
-router.get('/:id', getProjectById);
+router.get('/', optionalAuthMiddleware, getAllProjects);
+router.get('/:id', optionalAuthMiddleware, getProjectById);
 
 export default router;

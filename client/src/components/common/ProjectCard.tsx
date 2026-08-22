@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, User, Tag, Heart } from 'lucide-react';
+import { Calendar, User, Tag, Heart, Pencil } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -12,14 +12,14 @@ interface ProjectCardProps {
     project: Project;
     to?: string;
     showStatus?: boolean;
+    showEdit?: boolean;
 }
 
-const ProjectCard: React.FC<ProjectCardProps> = ({ project, to, showStatus = false }) => {
-    const { isAuthenticated, user } = useAuth();
-    const [likes, setLikes] = useState<string[]>(project.likes || []);
+const ProjectCard: React.FC<ProjectCardProps> = ({ project, to, showStatus = false, showEdit = false }) => {
+    const { isAuthenticated } = useAuth();
+    const [likesCount, setLikesCount] = useState(project.likesCount || 0);
+    const [hasLiked, setHasLiked] = useState(project.hasLiked || false);
     const [isLiking, setIsLiking] = useState(false);
-
-    const hasLiked = isAuthenticated && user ? likes.includes(user.id) : false;
 
     const statusColors: Record<string, string> = {
         pending: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
@@ -27,21 +27,20 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, to, showStatus = fal
         rejected: 'bg-red-500/20 text-red-400 border-red-500/30',
     };
 
+    const canEdit = showEdit && (project.status === 'pending' || project.status === 'rejected');
+
     const handleLike = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
 
-        if (!isAuthenticated) return;
+        if (!isAuthenticated || project.status !== 'approved') return;
         if (isLiking) return;
 
         setIsLiking(true);
         try {
             const result = await projectAPI.toggleLike(project._id);
-            if (result.hasLiked) {
-                setLikes((prev) => [...prev, user!.id]);
-            } else {
-                setLikes((prev) => prev.filter((id) => id !== user!.id));
-            }
+            setHasLiked(result.hasLiked);
+            setLikesCount(result.likesCount);
         } catch (error) {
             console.error('Failed to toggle like:', error);
         } finally {
@@ -51,7 +50,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, to, showStatus = fal
 
     return (
         <Card className="overflow-hidden hover:shadow-glow-sm transition-all duration-300 group">
-            <CardHeader className="bg-gradient-to-r from-purple-500/10 via-pink-500/10 to-red-500/10">
+            <CardHeader className="bg-gradient-to-r from-teal-500/10 via-cyan-500/10 to-emerald-500/10">
                 <div className="flex items-center justify-between gap-2">
                     <CardTitle className="group-hover:text-primary transition-colors">
                         {project.projectName}
@@ -101,21 +100,28 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, to, showStatus = fal
                 <Link to={to || `/projects/${project._id}`} className="flex-1">
                     <Button className="w-full">View Details</Button>
                 </Link>
+                {canEdit && (
+                    <Link to={`/dashboard/projects/${project._id}/edit`}>
+                        <Button variant="outline" size="icon" title="Edit project">
+                            <Pencil className="h-4 w-4" />
+                        </Button>
+                    </Link>
+                )}
                 <Button
                     variant={hasLiked ? 'default' : 'outline'}
                     size="icon"
                     onClick={handleLike}
-                    disabled={!isAuthenticated || isLiking}
+                    disabled={!isAuthenticated || isLiking || project.status !== 'approved'}
                     title={!isAuthenticated ? 'Login to like' : hasLiked ? 'Unlike' : 'Like'}
                     className={`shrink-0 transition-all duration-200 ${hasLiked
-                        ? 'bg-pink-500 hover:bg-pink-600 border-pink-500 text-white'
-                        : 'hover:border-pink-500 hover:text-pink-500'
+                        ? 'bg-primary hover:bg-primary/90 border-primary text-primary-foreground'
+                        : 'hover:border-primary hover:text-primary'
                         }`}
                 >
                     <Heart className={`h-4 w-4 ${hasLiked ? 'fill-current' : ''}`} />
                 </Button>
                 <span className="text-sm font-medium text-muted-foreground min-w-[1.5rem] text-center">
-                    {likes.length}
+                    {likesCount}
                 </span>
             </CardFooter>
         </Card>

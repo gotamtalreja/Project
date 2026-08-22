@@ -40,7 +40,7 @@ const userSchema = new mongoose.Schema<IUser>({ // Changed to new mongoose.Schem
         required: function (this: IUser) {
             return !this.googleId; // Password is required only if googleId is not present
         },
-        minlength: [6, 'Password must be at least 6 characters long'], // Kept original validation
+        minlength: [8, 'Password must be at least 8 characters long'], // Kept original validation
         select: false
     },
     role: {

@@ -120,7 +120,7 @@ const StudentDashboard: React.FC = () => {
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ duration: 0.3, delay: index * 0.05 }}
                                     >
-                                        <ProjectCard project={project} showStatus />
+                                        <ProjectCard project={project} showStatus showEdit />
                                     </motion.div>
                                 ))}
                             </div>

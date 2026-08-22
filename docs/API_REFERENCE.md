@@ -2,32 +2,44 @@
 
 Base URL: `http://localhost:5000/api`
 
+Cookies: authenticated requests use an httpOnly `token` cookie (`credentials: true`). A `Bearer` header is still accepted.
+
 ## Authentication (`/auth`)
 
 | Endpoint | Method | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `/signup` | POST | Public | Registers a new Student or Instructor. |
-| `/login` | POST | Public | Authenticates user and returns JWT. |
-| `/google` | POST | Public | Google OAuth authentication. |
-| `/verify-email/:token` | GET | Public | Verifies account via email link. |
-| `/instructors` | GET | Public | List of all instructors (for project assignment). |
-| `/admin/pending-instructors` | GET | Admin | List of instructors awaiting approval. |
-| `/admin/approve-instructor/:id`| PUT | Admin | Approves an instructor account. |
+| `/signup` | POST | Public | Registers a new Student or Instructor. Password min 8 characters. |
+| `/login` | POST | Public | Authenticates user and sets the session cookie. |
+| `/logout` | POST | Public | Clears the session cookie. |
+| `/me` | GET | Auth | Current user from the database (source of truth for role). |
+| `/google` | POST | Public | Google sign-in. Body: `{ token: Google ID token, role? }`. |
+| `/verify-email/:token` | POST | Public | Verifies account (called by the frontend verify page). |
+| `/resend-verification` | POST | Public | Resend verification email. |
+| `/forgot-password` | POST | Public | Send password reset email. |
+| `/reset-password/:token` | POST | Public | Set a new password. |
+| `/instructors` | GET | Public | Approved instructors (`_id`, `name` only). |
+| `/admin/pending-instructors` | GET | Admin | Instructors awaiting approval. |
+| `/admin/approve-instructor/:id` | PUT | Admin | Approves an instructor account. |
+| `/admin/reject-instructor/:id` | DELETE | Admin | Rejects and deletes a pending instructor. |
 
 ## Projects (`/projects`)
 
+List endpoints accept `page`, `limit` (max 50), and `search`. Admin `/admin/all` also accepts `status`.
+
 | Endpoint | Method | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `/` | GET | Public | List all approved projects. |
-| `/:id` | GET | Public | Details of a specific project. |
-| `/` | POST | Student | Upload a new project. |
-| `/student/my-projects` | GET | Student | List projects uploaded by current student. |
-| `/instructor/assigned` | GET | Instructor| List projects assigned to current instructor. |
-| `/:id/feedback` | PUT | Instructor| Add/update feedback for a project. |
-| `/:id/like` | POST | Auth | Toggle like on a project. |
-| `/admin/all` | GET | Admin | All projects regardless of status. |
-| `/admin/pending` | GET | Admin | Projects awaiting moderator approval. |
-| `/:id/review` | PUT | Admin | Approve or Reject a project. |
+| `/` | GET | Public | Paginated approved projects. Emails and like user IDs are omitted. |
+| `/:id` | GET | Public / Auth | Approved projects are public. Pending/rejected are visible to the owner, assigned instructor, and admins. |
+| `/` | POST | Student | Upload a new project. `instructorId` must be a verified, approved instructor. |
+| `/:id` | PUT | Student | Edit a pending or rejected project. Rejected items return to pending. |
+| `/student/my-projects` | GET | Student | Projects uploaded by the current student. |
+| `/instructor/assigned` | GET | Instructor | Approved projects assigned to the current instructor. |
+| `/:id/feedback` | PUT | Instructor | Add/update feedback (approved projects only). |
+| `/:id/like` | POST | Auth | Toggle like on an approved project. Returns `{ likesCount, hasLiked }`. |
+| `/admin/stats` | GET | Admin | Counts: total, pending, approved, rejected. |
+| `/admin/all` | GET | Admin | Paginated projects, all statuses. |
+| `/admin/pending` | GET | Admin | Paginated pending projects. |
+| `/:id/review` | PUT | Admin | Approve or reject a project. |
 
 ## Notifications (`/notifications`)
 
@@ -42,13 +54,16 @@ Base URL: `http://localhost:5000/api`
 ```json
 {
   "success": true,
-  "data": { ... }
+  "data": { }
 }
 ```
+
+Paginated lists also return `total`, `page`, and `pages`.
 
 ## Error Codes
 - `400`: Bad Request (Validation failed)
 - `401`: Unauthorized (Missing or invalid token)
 - `403`: Forbidden (Insufficient role permissions)
 - `404`: Not Found
+- `429`: Too Many Requests
 - `500`: Internal Server Error

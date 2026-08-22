@@ -39,9 +39,8 @@ const LoginPage: React.FC = () => {
         setNeedsVerification(false);
 
         try {
-            await login({ email, password });
+            const user = await login({ email, password });
             showToast('success', 'Login successful!');
-            const user = JSON.parse(localStorage.getItem('user') || '{}');
             navigate(user.role === 'admin' ? '/admin/dashboard' : user.role === 'student' ? '/dashboard' : '/instructor/dashboard');
         } catch (error: any) {
             if ((error as any).needsVerification) {
@@ -58,7 +57,7 @@ const LoginPage: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-purple-50 via-pink-50 to-red-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+        <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-background">
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -67,7 +66,7 @@ const LoginPage: React.FC = () => {
             >
                 <Card className="glass shadow-glow">
                     <CardHeader className="text-center">
-                        <div className="mx-auto mb-4 bg-gradient-to-r from-purple-500 to-pink-500 p-3 rounded-full w-fit">
+                        <div className="mx-auto mb-4 bg-gradient-to-r from-teal-400 to-cyan-400 p-3 rounded-full w-fit">
                             <LogIn className="h-8 w-8 text-white" />
                         </div>
                         <CardTitle className="text-3xl">Welcome Back</CardTitle>

@@ -1,21 +1,55 @@
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
 import User from '../models/User';
 import { sendVerificationEmail, sendPasswordResetEmail, sendInstructorApprovalEmail, sendInstructorRejectionEmail } from '../services/email.service';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { createNotification } from './notification.controller';
+import { setAuthCookie, clearAuthCookie } from '../utils/auth-cookie';
+import { publicErrorMessage } from '../utils/errors';
 
-// [FIX L-07] Make email domain configurable via env var
 const ALLOWED_EMAIL_DOMAIN = process.env.ALLOWED_EMAIL_DOMAIN || '@iba-suk.edu.pk';
 
-// Generate JWT Token
-const generateToken = (id: string, role: string): string => {
+const generateToken = (id: string): string => {
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) {
         throw new Error('JWT_SECRET environment variable is required');
     }
-    return jwt.sign({ id, role }, jwtSecret, { expiresIn: '7d' });
+    return jwt.sign({ id }, jwtSecret, { expiresIn: '1d' });
+};
+
+const toAuthUser = (user: { _id: unknown; name: string; email: string; role: string; avatar?: string }) => ({
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    avatar: user.avatar,
+});
+
+const issueSession = (res: Response, user: { _id: unknown; name: string; email: string; role: string; avatar?: string }) => {
+    const token = generateToken(String(user._id));
+    setAuthCookie(res, token);
+    return toAuthUser(user);
+};
+
+const verifyGoogleIdToken = async (idToken: string) => {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+        throw new Error('GOOGLE_CLIENT_ID is not configured');
+    }
+    const client = new OAuth2Client(clientId);
+    const ticket = await client.verifyIdToken({ idToken, audience: clientId });
+    const payload = ticket.getPayload();
+    if (!payload?.email || !payload.sub) {
+        throw new Error('Invalid Google token');
+    }
+    return {
+        email: payload.email,
+        name: payload.name || 'User',
+        picture: payload.picture,
+        sub: payload.sub,
+    };
 };
 
 // @desc    Register a new user
@@ -39,7 +73,10 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
         if (existingUser) {
             // If user exists but is not verified, allow re-registration
             if (!existingUser.isVerified) {
-                // Generate new verification token
+                existingUser.name = name;
+                if (password) {
+                    existingUser.password = password;
+                }
                 const token = existingUser.generateVerificationToken();
                 await existingUser.save();
 
@@ -83,11 +120,11 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
             message: 'Account created! Please check your email to verify your account.',
             needsVerification: true
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Signup error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error during signup'
+            message: publicErrorMessage(error, 'Server error during signup')
         });
     }
 };
@@ -143,11 +180,11 @@ export const verifyEmail = async (req: Request, res: Response): Promise<void> =>
             success: true,
             message: 'Email verified successfully! You can now log in.'
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Email verification error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error during email verification'
+            message: publicErrorMessage(error, 'Server error during email verification')
         });
     }
 };
@@ -189,11 +226,11 @@ export const resendVerification = async (req: Request, res: Response): Promise<v
             success: true,
             message: 'Verification email sent. Please check your inbox.'
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Resend verification error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error during resend verification'
+            message: publicErrorMessage(error, 'Server error during resend verification')
         });
     }
 };
@@ -248,27 +285,20 @@ export const login = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        // Generate token
-        const token = generateToken(user._id.toString(), user.role);
+        const authUser = issueSession(res, user);
 
         res.status(200).json({
             success: true,
             message: 'Login successful',
             data: {
-                token,
-                user: {
-                    id: user._id,
-                    name: user.name,
-                    email: user.email,
-                    role: user.role
-                }
+                user: authUser
             }
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Login error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error during login'
+            message: publicErrorMessage(error, 'Server error during login')
         });
     }
 };
@@ -278,17 +308,17 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 // @access  Public
 export const getInstructors = async (req: Request, res: Response): Promise<void> => {
     try {
-        const instructors = await User.find({ role: 'instructor', isVerified: true, isApproved: true }).select('name email');
+        const instructors = await User.find({ role: 'instructor', isVerified: true, isApproved: true }).select('name');
 
         res.status(200).json({
             success: true,
             data: instructors
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Get instructors error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error fetching instructors'
+            message: publicErrorMessage(error, 'Server error fetching instructors')
         });
     }
 };
@@ -300,27 +330,17 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
     try {
         const { token, role } = req.body;
 
-        // Fetch user info from Google using the access token
-        const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-            headers: { Authorization: `Bearer ${token}` }
-        });
-
-        if (!response.ok) {
-            throw new Error('Failed to fetch user info from Google');
+        if (!token || typeof token !== 'string') {
+            res.status(400).json({
+                success: false,
+                message: 'Google ID token is required'
+            });
+            return;
         }
 
-        interface GoogleUserInfo {
-            name: string;
-            email: string;
-            picture: string;
-            sub: string;
-        }
+        const { name, email, picture, sub } = await verifyGoogleIdToken(token);
 
-        const data = await response.json() as GoogleUserInfo;
-        const { name, email, picture, sub } = data;
-
-        // Validate email domain for Google login
-        if (!email || !email.toLowerCase().endsWith(ALLOWED_EMAIL_DOMAIN)) {
+        if (!email.toLowerCase().endsWith(ALLOWED_EMAIL_DOMAIN)) {
             res.status(400).json({
                 success: false,
                 message: `Only university emails (${ALLOWED_EMAIL_DOMAIN}) are allowed to register`
@@ -331,15 +351,13 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
         let user = await User.findOne({ email });
 
         if (user) {
-            // If user exists but doesn't have googleId, update it
             if (!user.googleId) {
                 user.googleId = sub;
                 if (picture && !user.avatar) user.avatar = picture;
-                user.isVerified = true; // Google-authenticated users are auto-verified
+                user.isVerified = true;
                 await user.save();
             }
 
-            // [FIX H-05] Check if existing instructor is approved before issuing JWT
             if (user.role === 'instructor' && !user.isApproved) {
                 res.status(403).json({
                     success: false,
@@ -349,7 +367,6 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
                 return;
             }
         } else {
-            // Create new user (auto-verified for Google auth)
             const assignedRole = (role === 'instructor') ? 'instructor' : 'student';
             user = await User.create({
                 name,
@@ -361,7 +378,6 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
                 isApproved: assignedRole === 'instructor' ? false : true,
             });
 
-            // If instructor via Google, notify admins
             if (assignedRole === 'instructor') {
                 try {
                     const admins = await User.find({ role: 'admin' });
@@ -387,29 +403,56 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
             }
         }
 
-        const jwtToken = generateToken(user._id.toString(), user.role);
+        const authUser = issueSession(res, user);
 
         res.status(200).json({
             success: true,
             message: 'Google login successful',
             data: {
-                token: jwtToken,
-                user: {
-                    id: user._id,
-                    name: user.name,
-                    email: user.email,
-                    role: user.role,
-                    avatar: user.avatar
-                }
+                user: authUser
             }
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Google login error:', error);
-        res.status(500).json({
+        res.status(401).json({
             success: false,
-            message: error.message || 'Google authentication failed'
+            message: 'Google authentication failed'
         });
     }
+};
+
+export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const user = await User.findById(req.user!.id).select('name email role avatar');
+        if (!user) {
+            res.status(401).json({
+                success: false,
+                message: 'User not found'
+            });
+            return;
+        }
+
+        res.status(200).json({
+            success: true,
+            data: {
+                user: toAuthUser(user)
+            }
+        });
+    } catch (error: unknown) {
+        console.error('Get me error:', error);
+        res.status(500).json({
+            success: false,
+            message: publicErrorMessage(error, 'Server error fetching profile')
+        });
+    }
+};
+
+export const logout = async (_req: Request, res: Response): Promise<void> => {
+    clearAuthCookie(res);
+    res.status(200).json({
+        success: true,
+        message: 'Logged out'
+    });
 };
 
 // @desc    Forgot password - send reset email
@@ -449,11 +492,11 @@ export const forgotPassword = async (req: Request, res: Response): Promise<void>
             success: true,
             message: 'If an account with that email exists, a password reset link has been sent.'
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Forgot password error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error during forgot password'
+            message: publicErrorMessage(error, 'Server error during forgot password')
         });
     }
 };
@@ -492,11 +535,11 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
             success: true,
             message: 'Password reset successful! You can now log in with your new password.'
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Reset password error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error during password reset'
+            message: publicErrorMessage(error, 'Server error during password reset')
         });
     }
 };
@@ -517,11 +560,11 @@ export const getPendingInstructors = async (req: AuthRequest, res: Response): Pr
             count: instructors.length,
             data: instructors
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Get pending instructors error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error fetching pending instructors'
+            message: publicErrorMessage(error, 'Server error fetching pending instructors')
         });
     }
 };
@@ -577,13 +620,17 @@ export const approveInstructor = async (req: AuthRequest, res: Response): Promis
         res.status(200).json({
             success: true,
             message: `Instructor ${instructor.name} approved successfully`,
-            data: instructor
+            data: {
+                id: instructor._id,
+                name: instructor.name,
+                email: instructor.email
+            }
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Approve instructor error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error approving instructor'
+            message: publicErrorMessage(error, 'Server error approving instructor')
         });
     }
 };
@@ -630,11 +677,11 @@ export const rejectInstructor = async (req: AuthRequest, res: Response): Promise
             success: true,
             message: `Instructor ${instructorName} has been rejected and removed`
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Reject instructor error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error rejecting instructor'
+            message: publicErrorMessage(error, 'Server error rejecting instructor')
         });
     }
 };

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import Notification from '../models/Notification';
 import { AuthRequest } from '../middleware/auth.middleware';
+import { publicErrorMessage } from '../utils/errors';
 
 // @desc    Get user's notifications
 // @route   GET /api/notifications
@@ -15,11 +16,11 @@ export const getNotifications = async (req: AuthRequest, res: Response): Promise
             success: true,
             data: notifications
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Get notifications error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error fetching notifications'
+            message: publicErrorMessage(error, 'Server error fetching notifications')
         });
     }
 };
@@ -38,11 +39,11 @@ export const getUnreadCount = async (req: AuthRequest, res: Response): Promise<v
             success: true,
             data: { count }
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Get unread count error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error fetching unread count'
+            message: publicErrorMessage(error, 'Server error fetching unread count')
         });
     }
 };
@@ -70,11 +71,11 @@ export const markAsRead = async (req: AuthRequest, res: Response): Promise<void>
             success: true,
             data: notification
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Mark as read error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error marking notification as read'
+            message: publicErrorMessage(error, 'Server error marking notification as read')
         });
     }
 };
@@ -93,11 +94,11 @@ export const markAllAsRead = async (req: AuthRequest, res: Response): Promise<vo
             success: true,
             message: 'All notifications marked as read'
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Mark all as read error:', error);
         res.status(500).json({
             success: false,
-            message: error.message || 'Server error marking all notifications as read'
+            message: publicErrorMessage(error, 'Server error marking all notifications as read')
         });
     }
 };

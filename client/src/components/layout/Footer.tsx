@@ -11,8 +11,8 @@ const Footer: React.FC = () => {
                     {/* Brand */}
                     <div>
                         <div className="flex items-center gap-2 mb-4">
-                            <div className="bg-gradient-to-r from-purple-500 to-pink-500 p-2 rounded-lg">
-                                <Rocket className="h-5 w-5 text-white" />
+                            <div className="bg-gradient-to-r from-teal-400 to-cyan-400 p-2 rounded-lg">
+                                <Rocket className="h-5 w-5 text-white dark:text-[#071412]" />
                             </div>
                             <span className="font-bold text-lg">ProjectShowcase</span>
                         </div>

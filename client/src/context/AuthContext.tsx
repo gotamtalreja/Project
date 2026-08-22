@@ -1,54 +1,43 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authAPI, LoginData, SignupData } from '../api/auth.api';
-
-interface User {
-    id: string;
-    name: string;
-    email: string;
-    role: string;
-}
+import { authAPI, LoginData, SignupData, AuthUser } from '../api/auth.api';
 
 interface AuthContextType {
-    user: User | null;
-    token: string | null;
+    user: AuthUser | null;
     isAuthenticated: boolean;
     isLoading: boolean;
-    login: (data: LoginData) => Promise<void>;
+    login: (data: LoginData) => Promise<AuthUser>;
     signup: (data: SignupData) => Promise<{ needsVerification: boolean; message: string }>;
-    googleLogin: (token: string, role?: string) => Promise<void>;
-    logout: () => void;
+    googleLogin: (token: string, role?: string) => Promise<AuthUser>;
+    logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [user, setUser] = useState<User | null>(null);
-    const [token, setToken] = useState<string | null>(null);
+    const [user, setUser] = useState<AuthUser | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
-    // Load user from localStorage on mount
     useEffect(() => {
-        const storedToken = localStorage.getItem('token');
-        const storedUser = localStorage.getItem('user');
+        const loadUser = async () => {
+            try {
+                const current = await authAPI.getMe();
+                setUser(current);
+            } catch {
+                setUser(null);
+            } finally {
+                setIsLoading(false);
+            }
+        };
 
-        if (storedToken && storedUser) {
-            setToken(storedToken);
-            setUser(JSON.parse(storedUser));
-        }
-
-        setIsLoading(false);
+        loadUser();
     }, []);
 
-    const login = async (data: LoginData) => {
+    const login = async (data: LoginData): Promise<AuthUser> => {
         try {
             const response = await authAPI.login(data);
-            const { token, user } = response.data;
-
-            localStorage.setItem('token', token);
-            localStorage.setItem('user', JSON.stringify(user));
-
-            setToken(token);
-            setUser(user);
+            const nextUser = response.data.user;
+            setUser(nextUser);
+            return nextUser;
         } catch (error: any) {
             const errorData = error.response?.data;
             if (errorData?.needsVerification) {
@@ -78,32 +67,29 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
     };
 
-    const googleLogin = async (token: string, role?: string) => {
+    const googleLogin = async (token: string, role?: string): Promise<AuthUser> => {
         try {
             const response = await authAPI.googleLogin(token, role);
-            const { token: jwtToken, user } = response.data;
-
-            localStorage.setItem('token', jwtToken);
-            localStorage.setItem('user', JSON.stringify(user));
-
-            setToken(jwtToken);
-            setUser(user);
+            const nextUser = response.data.user;
+            setUser(nextUser);
+            return nextUser;
         } catch (error: any) {
             throw new Error(error.response?.data?.message || 'Google login failed');
         }
     };
 
-    const logout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        setToken(null);
+    const logout = async () => {
+        try {
+            await authAPI.logout();
+        } catch {
+            // Cookie may already be gone
+        }
         setUser(null);
     };
 
     const value = {
         user,
-        token,
-        isAuthenticated: !!token && !!user,
+        isAuthenticated: !!user,
         isLoading,
         login,
         signup,

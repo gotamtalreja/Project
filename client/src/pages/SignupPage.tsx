@@ -36,8 +36,8 @@ const SignupPage: React.FC = () => {
             return;
         }
 
-        if (formData.password.length < 6) {
-            showToast('error', 'Password must be at least 6 characters');
+        if (formData.password.length < 8) {
+            showToast('error', 'Password must be at least 8 characters');
             return;
         }
 
@@ -82,7 +82,7 @@ const SignupPage: React.FC = () => {
     // Show success state after signup
     if (emailSent) {
         return (
-            <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-purple-50 via-pink-50 to-red-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+            <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-background">
                 <motion.div
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -140,7 +140,7 @@ const SignupPage: React.FC = () => {
     }
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-purple-50 via-pink-50 to-red-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+        <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-background">
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -149,7 +149,7 @@ const SignupPage: React.FC = () => {
             >
                 <Card className="glass shadow-glow">
                     <CardHeader className="text-center">
-                        <div className="mx-auto mb-4 bg-gradient-to-r from-purple-500 to-pink-500 p-3 rounded-full w-fit">
+                        <div className="mx-auto mb-4 bg-gradient-to-r from-teal-400 to-cyan-400 p-3 rounded-full w-fit">
                             <UserPlus className="h-8 w-8 text-white" />
                         </div>
                         <CardTitle className="text-3xl">Create Account</CardTitle>

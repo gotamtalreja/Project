@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Upload, Loader2, X, Plus } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
@@ -20,6 +20,8 @@ const UploadProject: React.FC = () => {
         descriptionLink: '',
         instructorId: '',
     });
+    const { id } = useParams<{ id: string }>();
+    const isEdit = Boolean(id);
     const [instructors, setInstructors] = useState<Instructor[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const { showToast } = useToast();
@@ -27,7 +29,28 @@ const UploadProject: React.FC = () => {
 
     useEffect(() => {
         fetchInstructors();
-    }, []);
+        if (id) {
+            loadProject(id);
+        }
+    }, [id]);
+
+    const loadProject = async (projectId: string) => {
+        try {
+            const data = await projectAPI.getProjectById(projectId);
+            setFormData({
+                projectName: data.projectName,
+                groupMembers: data.groupMembers.length ? data.groupMembers : [''],
+                subject: data.subject,
+                technologies: data.technologies.length ? data.technologies : [''],
+                youtubeLink: data.youtubeLink,
+                descriptionLink: data.descriptionLink,
+                instructorId: data.instructorId?._id || '',
+            });
+        } catch {
+            showToast('error', 'Failed to load project');
+            navigate('/dashboard');
+        }
+    };
 
     const fetchInstructors = async () => {
         try {
@@ -79,12 +102,21 @@ const UploadProject: React.FC = () => {
         setIsLoading(true);
 
         try {
-            await projectAPI.createProject({
-                ...formData,
-                groupMembers: filteredMembers,
-                technologies: filteredTechnologies,
-            });
-            showToast('success', 'Project uploaded successfully!');
+            if (isEdit && id) {
+                await projectAPI.updateProject(id, {
+                    ...formData,
+                    groupMembers: filteredMembers,
+                    technologies: filteredTechnologies,
+                });
+                showToast('success', 'Project updated and sent for review');
+            } else {
+                await projectAPI.createProject({
+                    ...formData,
+                    groupMembers: filteredMembers,
+                    technologies: filteredTechnologies,
+                });
+                showToast('success', 'Project uploaded successfully!');
+            }
             navigate('/dashboard');
         } catch (error: any) {
             showToast('error', error.response?.data?.message || 'Failed to upload project');
@@ -104,12 +136,14 @@ const UploadProject: React.FC = () => {
                 >
                     <Card className="shadow-glow-sm">
                         <CardHeader>
-                            <div className="mx-auto mb-4 bg-gradient-to-r from-purple-500 to-pink-500 p-3 rounded-full w-fit">
+                            <div className="mx-auto mb-4 bg-gradient-to-r from-teal-400 to-cyan-400 p-3 rounded-full w-fit">
                                 <Upload className="h-8 w-8 text-white" />
                             </div>
-                            <CardTitle className="text-3xl text-center">Upload New Project</CardTitle>
+                            <CardTitle className="text-3xl text-center">{isEdit ? 'Edit Project' : 'Upload New Project'}</CardTitle>
                             <CardDescription className="text-center">
-                                Showcase your amazing work to the community
+                                {isEdit
+                                    ? 'Update your project. Rejected submissions go back to pending review.'
+                                    : 'Showcase your amazing work to the community'}
                             </CardDescription>
                         </CardHeader>
                         <CardContent>
@@ -273,10 +307,10 @@ const UploadProject: React.FC = () => {
                                     {isLoading ? (
                                         <>
                                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                            Uploading...
+                                            {isEdit ? 'Saving...' : 'Uploading...'}
                                         </>
                                     ) : (
-                                        'Upload Project'
+                                        isEdit ? 'Save Changes' : 'Upload Project'
                                     )}
                                 </Button>
                             </form>

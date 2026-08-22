@@ -106,6 +106,7 @@ const projectSchema = new Schema(
 // Index for faster queries
 projectSchema.index({ studentId: 1 });
 projectSchema.index({ instructorId: 1 });
+projectSchema.index({ status: 1, createdAt: -1 });
 
 const Project = mongoose.model<IProject>('Project', projectSchema);
 

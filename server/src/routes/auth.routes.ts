@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { signup, login, getInstructors, googleLogin, verifyEmail, resendVerification, forgotPassword, resetPassword, getPendingInstructors, approveInstructor, rejectInstructor } from '../controllers/auth.controller';
+import { signup, login, getInstructors, googleLogin, verifyEmail, resendVerification, forgotPassword, resetPassword, getPendingInstructors, approveInstructor, rejectInstructor, getMe, logout } from '../controllers/auth.controller';
 import { validate } from '../middleware/validation.middleware';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { roleMiddleware } from '../middleware/role.middleware';
@@ -11,7 +11,7 @@ const router = Router();
 const signupValidation = [
     body('name').trim().notEmpty().withMessage('Name is required'),
     body('email').isEmail().withMessage('Please provide a valid email'),
-    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters long'),
+    body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters long'),
     body('role').isIn(['student', 'instructor']).withMessage('Invalid role'),
     validate
 ];
@@ -29,10 +29,15 @@ const resendVerificationValidation = [
 
 router.post('/signup', signupValidation, signup);
 router.post('/login', loginValidation, login);
-router.get('/verify-email/:token', verifyEmail);
+router.post('/verify-email/:token', verifyEmail);
 router.post('/resend-verification', resendVerificationValidation, resendVerification);
 router.get('/instructors', getInstructors);
-router.post('/google', googleLogin);
+router.post('/google', [
+    body('token').notEmpty().withMessage('Google ID token is required'),
+    validate
+], googleLogin);
+router.get('/me', authMiddleware, getMe);
+router.post('/logout', logout);
 
 // Password reset routes
 const forgotPasswordValidation = [
@@ -41,7 +46,7 @@ const forgotPasswordValidation = [
 ];
 
 const resetPasswordValidation = [
-    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters long'),
+    body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters long'),
     validate
 ];
 

@@ -16,12 +16,11 @@ const ProjectDetailPage: React.FC = () => {
     const { id } = useParams<{ id: string }>();
     const [project, setProject] = useState<Project | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [likes, setLikes] = useState<string[]>([]);
+    const [likesCount, setLikesCount] = useState(0);
+    const [hasLiked, setHasLiked] = useState(false);
     const [isLiking, setIsLiking] = useState(false);
     const { showToast } = useToast();
     const { isAuthenticated, user } = useAuth();
-
-    const hasLiked = isAuthenticated && user ? likes.includes(user.id) : false;
 
     useEffect(() => {
         if (id) {
@@ -33,8 +32,9 @@ const ProjectDetailPage: React.FC = () => {
         try {
             const data = await projectAPI.getProjectById(projectId);
             setProject(data);
-            setLikes(data.likes || []);
-        } catch (error: any) {
+            setLikesCount(data.likesCount || 0);
+            setHasLiked(data.hasLiked || false);
+        } catch (error: unknown) {
             showToast('error', 'Failed to load project details');
         } finally {
             setIsLoading(false);
@@ -85,7 +85,18 @@ const ProjectDetailPage: React.FC = () => {
                         {/* Main Content */}
                         <div className="lg:col-span-2 space-y-6">
                             <div>
-                                <h1 className="text-4xl font-bold mb-4">{project.projectName}</h1>
+                                <div className="flex flex-wrap items-center gap-3 mb-4">
+                                    <h1 className="text-4xl font-bold">{project.projectName}</h1>
+                                    {project.status && project.status !== 'approved' && (
+                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+                                            project.status === 'pending'
+                                                ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
+                                                : 'bg-red-500/20 text-red-400 border-red-500/30'
+                                        }`}>
+                                            {project.status.charAt(0).toUpperCase() + project.status.slice(1)}
+                                        </span>
+                                    )}
+                                </div>
 
                                 <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mb-6">
                                     <div className="flex items-center gap-2">
@@ -102,29 +113,26 @@ const ProjectDetailPage: React.FC = () => {
                                                 showToast('error', 'Please login to like projects');
                                                 return;
                                             }
-                                            if (isLiking) return;
+                                            if (isLiking || project.status !== 'approved') return;
                                             setIsLiking(true);
                                             try {
                                                 const result = await projectAPI.toggleLike(project._id);
-                                                if (result.hasLiked) {
-                                                    setLikes((prev) => [...prev, user!.id]);
-                                                } else {
-                                                    setLikes((prev) => prev.filter((id) => id !== user!.id));
-                                                }
+                                                setHasLiked(result.hasLiked);
+                                                setLikesCount(result.likesCount);
                                             } catch (error) {
                                                 showToast('error', 'Failed to toggle like');
                                             } finally {
                                                 setIsLiking(false);
                                             }
                                         }}
-                                        disabled={isLiking}
+                                        disabled={isLiking || project.status !== 'approved'}
                                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-200 border ${hasLiked
-                                            ? 'bg-pink-500 text-white border-pink-500 hover:bg-pink-600'
-                                            : 'bg-transparent border-input hover:border-pink-500 hover:text-pink-500'
+                                            ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90'
+                                            : 'bg-transparent border-input hover:border-primary hover:text-primary'
                                             }`}
                                     >
                                         <Heart className={`h-4 w-4 ${hasLiked ? 'fill-current' : ''}`} />
-                                        {likes.length}
+                                        {likesCount}
                                     </button>
                                 </div>
                             </div>
@@ -180,7 +188,21 @@ const ProjectDetailPage: React.FC = () => {
                                 </CardContent>
                             </Card>
 
-                            {/* Instructor Feedback */}
+                            {project.adminRemarks && (
+                                <Card className="border-yellow-500/30 bg-yellow-500/5">
+                                    <CardHeader>
+                                        <CardTitle>Admin Remarks</CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <p className="text-muted-foreground whitespace-pre-wrap">{project.adminRemarks}</p>
+                                        {user?.role === 'student' && project.status === 'rejected' && (
+                                            <Link to={`/dashboard/projects/${project._id}/edit`}>
+                                                <Button className="mt-4">Edit and resubmit</Button>
+                                            </Link>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            )}
                             {project.instructorFeedback && (
                                 <Card className="border-primary/50 bg-primary/5">
                                     <CardHeader>

@@ -18,7 +18,7 @@ This guide describes how to set up the **Student Project Showcase Platform** and
 ### 2. Frontend Setup
 1. Enter the client folder: `cd client`
 2. Install dependencies: `npm install`
-3. Create a `.env` file (set `VITE_API_URL` to `http://localhost:5000/api`).
+3. Create a `.env` file from `.env.example`. Leave `VITE_API_URL` empty for local (Vite proxies `/api`).
 4. Start dev server: `npm run dev`
 
 ---
@@ -29,6 +29,7 @@ This guide describes how to set up the **Student Project Showcase Platform** and
 - **Upload Projects**: Share your work with the world.
 - **Group Management**: Add your peers to your project.
 - **Track Status**: See if your project is pending, approved, or rejected.
+- **Edit / Resubmit**: Update pending work, or edit a rejected project so it goes back to admin review.
 - **Feedback**: View technical feedback from assigned instructors.
 
 ### 🏛 Instructors

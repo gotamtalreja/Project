@@ -38,7 +38,7 @@ const VerifyEmailPage: React.FC = () => {
     }, [token]);
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-purple-50 via-pink-50 to-red-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+        <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-background">
             <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -49,7 +49,7 @@ const VerifyEmailPage: React.FC = () => {
                     {status === 'loading' && (
                         <>
                             <CardHeader className="text-center">
-                                <div className="mx-auto mb-4 bg-gradient-to-r from-purple-500 to-pink-500 p-4 rounded-full w-fit">
+                                <div className="mx-auto mb-4 bg-gradient-to-r from-teal-400 to-cyan-400 p-4 rounded-full w-fit">
                                     <Loader2 className="h-10 w-10 text-white animate-spin" />
                                 </div>
                                 <CardTitle className="text-2xl">Verifying Your Email</CardTitle>

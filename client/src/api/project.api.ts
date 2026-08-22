@@ -11,15 +11,16 @@ export interface Project {
     studentId: {
         _id: string;
         name: string;
-        email: string;
+        email?: string;
     } | null;
     instructorId: {
         _id: string;
         name: string;
-        email: string;
+        email?: string;
     } | null;
     instructorFeedback?: string;
-    likes: string[];
+    likesCount: number;
+    hasLiked: boolean;
     status: 'pending' | 'approved' | 'rejected';
     adminRemarks?: string;
     createdAt: string;
@@ -36,10 +37,22 @@ export interface CreateProjectData {
     instructorId: string;
 }
 
+export interface PaginatedProjects {
+    data: Project[];
+    total: number;
+    page: number;
+    pages: number;
+}
+
 export const projectAPI = {
-    getAllProjects: async (): Promise<Project[]> => {
-        const response = await api.get('/projects');
-        return response.data.data;
+    getAllProjects: async (params?: { page?: number; limit?: number; search?: string }): Promise<PaginatedProjects> => {
+        const response = await api.get('/projects', { params });
+        return {
+            data: response.data.data,
+            total: response.data.total ?? response.data.count ?? 0,
+            page: response.data.page ?? 1,
+            pages: response.data.pages ?? 1,
+        };
     },
 
     getProjectById: async (id: string): Promise<Project> => {
@@ -49,6 +62,11 @@ export const projectAPI = {
 
     createProject: async (data: CreateProjectData): Promise<Project> => {
         const response = await api.post('/projects', data);
+        return response.data.data;
+    },
+
+    updateProject: async (id: string, data: CreateProjectData): Promise<Project> => {
+        const response = await api.put(`/projects/${id}`, data);
         return response.data.data;
     },
 
@@ -72,15 +90,29 @@ export const projectAPI = {
         return response.data.data;
     },
 
-    // Admin endpoints
-    getAllProjectsAdmin: async (): Promise<Project[]> => {
-        const response = await api.get('/projects/admin/all');
+    getAdminStats: async (): Promise<{ total: number; pending: number; approved: number; rejected: number }> => {
+        const response = await api.get('/projects/admin/stats');
         return response.data.data;
     },
 
-    getPendingProjects: async (): Promise<Project[]> => {
-        const response = await api.get('/projects/admin/pending');
-        return response.data.data;
+    getAllProjectsAdmin: async (params?: { page?: number; limit?: number; search?: string; status?: string }): Promise<PaginatedProjects> => {
+        const response = await api.get('/projects/admin/all', { params });
+        return {
+            data: response.data.data,
+            total: response.data.total ?? response.data.count ?? 0,
+            page: response.data.page ?? 1,
+            pages: response.data.pages ?? 1,
+        };
+    },
+
+    getPendingProjects: async (params?: { page?: number; limit?: number; search?: string }): Promise<PaginatedProjects> => {
+        const response = await api.get('/projects/admin/pending', { params });
+        return {
+            data: response.data.data,
+            total: response.data.total ?? response.data.count ?? 0,
+            page: response.data.page ?? 1,
+            pages: response.data.pages ?? 1,
+        };
     },
 
     reviewProject: async (id: string, status: 'approved' | 'rejected', remarks?: string): Promise<Project> => {

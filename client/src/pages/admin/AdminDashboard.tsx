@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Shield, Clock, CheckCircle2, XCircle, ExternalLink, ChevronDown, ChevronUp, Search, UserPlus, Users, Eye } from 'lucide-react';
+import { Shield, Clock, CheckCircle2, XCircle, ExternalLink, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Search, UserPlus, Users, Eye } from 'lucide-react';
 import Layout from '../../components/layout/Layout';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
@@ -17,10 +17,12 @@ type TabType = 'pending' | 'all' | 'instructors';
 const AdminDashboard: React.FC = () => {
     const navigate = useNavigate();
     const [projects, setProjects] = useState<Project[]>([]);
-    const [allProjects, setAllProjects] = useState<Project[]>([]);
+    const [page, setPage] = useState(1);
+    const [pages, setPages] = useState(1);
     const [isLoading, setIsLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<TabType>('pending');
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [expandedProject, setExpandedProject] = useState<string | null>(null);
     const [remarks, setRemarks] = useState('');
     const [reviewingId, setReviewingId] = useState<string | null>(null);
@@ -28,22 +30,30 @@ const AdminDashboard: React.FC = () => {
     const [approvingId, setApprovingId] = useState<string | null>(null);
     const [rejectingId, setRejectingId] = useState<string | null>(null);
     const { showToast } = useToast();
+    const [stats, setStats] = useState({ total: 0, pending: 0, approved: 0, rejected: 0 });
 
-    // Always fetch all projects for stats on mount
     useEffect(() => {
-        fetchAllProjectsForStats();
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchQuery);
+            setPage(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
+    useEffect(() => {
+        fetchStats();
     }, []);
 
     useEffect(() => {
         fetchProjects();
-    }, [activeTab]);
+    }, [activeTab, page, debouncedSearch]);
 
-    const fetchAllProjectsForStats = async () => {
+    const fetchStats = async () => {
         try {
-            const data = await projectAPI.getAllProjectsAdmin();
-            setAllProjects(data);
-        } catch (error: any) {
-            console.error('Failed to fetch all projects for stats:', error);
+            const data = await projectAPI.getAdminStats();
+            setStats(data);
+        } catch (error: unknown) {
+            console.error('Failed to fetch stats:', error);
         }
     };
 
@@ -54,16 +64,13 @@ const AdminDashboard: React.FC = () => {
                 const data = await authAPI.getPendingInstructors();
                 setPendingInstructors(data);
             } else {
-                const data = activeTab === 'pending'
-                    ? await projectAPI.getPendingProjects()
-                    : await projectAPI.getAllProjectsAdmin();
-                setProjects(data);
-                // Keep allProjects in sync
-                if (activeTab === 'all') {
-                    setAllProjects(data);
-                }
+                const result = activeTab === 'pending'
+                    ? await projectAPI.getPendingProjects({ page, limit: 20, search: debouncedSearch || undefined })
+                    : await projectAPI.getAllProjectsAdmin({ page, limit: 20, search: debouncedSearch || undefined });
+                setProjects(result.data);
+                setPages(result.pages);
             }
-        } catch (error: any) {
+        } catch {
             showToast('error', activeTab === 'instructors' ? 'Failed to load instructors' : 'Failed to load projects');
         } finally {
             setIsLoading(false);
@@ -83,7 +90,7 @@ const AdminDashboard: React.FC = () => {
             setRemarks('');
             setExpandedProject(null);
             fetchProjects();
-            fetchAllProjectsForStats();
+            fetchStats();
         } catch (error: any) {
             showToast('error', error.response?.data?.message || `Failed to ${status} project`);
         } finally {
@@ -117,19 +124,7 @@ const AdminDashboard: React.FC = () => {
         }
     };
 
-    const filteredProjects = projects.filter(
-        (p) =>
-            p.projectName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.studentId?.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.subject.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-
-    const stats = {
-        total: allProjects.length,
-        pending: allProjects.filter((p) => p.status === 'pending').length,
-        approved: allProjects.filter((p) => p.status === 'approved').length,
-        rejected: allProjects.filter((p) => p.status === 'rejected').length,
-    };
+    const filteredProjects = projects;
 
     const getStatusBadge = (status: string) => {
         const styles: Record<string, string> = {
@@ -155,7 +150,7 @@ const AdminDashboard: React.FC = () => {
             <div className="container mx-auto px-4 py-8">
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
                     <div className="flex items-center gap-3 mb-2">
-                        <div className="bg-gradient-to-r from-purple-500 to-pink-500 p-2 rounded-lg">
+                        <div className="bg-gradient-to-r from-teal-400 to-cyan-400 p-2 rounded-lg">
                             <Shield className="h-6 w-6 text-white" />
                         </div>
                         <h1 className="text-4xl font-bold">Admin Dashboard</h1>
@@ -186,25 +181,25 @@ const AdminDashboard: React.FC = () => {
                     <div className="flex gap-2 mb-6">
                         <Button
                             variant={activeTab === 'pending' ? 'default' : 'outline'}
-                            onClick={() => setActiveTab('pending')}
+                            onClick={() => { setActiveTab('pending'); setPage(1); }}
                         >
                             <Clock className="mr-2 h-4 w-4" />
                             Pending Review
                         </Button>
                         <Button
                             variant={activeTab === 'all' ? 'default' : 'outline'}
-                            onClick={() => setActiveTab('all')}
+                            onClick={() => { setActiveTab('all'); setPage(1); }}
                         >
                             All Projects
                         </Button>
                         <Button
                             variant={activeTab === 'instructors' ? 'default' : 'outline'}
-                            onClick={() => setActiveTab('instructors')}
+                            onClick={() => { setActiveTab('instructors'); setPage(1); }}
                         >
                             <UserPlus className="mr-2 h-4 w-4" />
                             Pending Instructors
                             {pendingInstructors.length > 0 && activeTab !== 'instructors' && (
-                                <span className="ml-2 h-5 w-5 rounded-full bg-purple-500 text-white text-xs flex items-center justify-center">
+                                <span className="ml-2 h-5 w-5 rounded-full bg-primary text-primary-foreground text-xs flex items-center justify-center">
                                     {pendingInstructors.length}
                                 </span>
                             )}
@@ -244,8 +239,8 @@ const AdminDashboard: React.FC = () => {
                                             <Card>
                                                 <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                     <div className="flex items-center gap-3">
-                                                        <div className="h-10 w-10 rounded-full bg-purple-500/20 flex items-center justify-center">
-                                                            <Users className="h-5 w-5 text-purple-400" />
+                                                        <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center">
+                                                            <Users className="h-5 w-5 text-primary" />
                                                         </div>
                                                         <div>
                                                             <p className="font-semibold">{instructor.name}</p>
@@ -444,6 +439,17 @@ const AdminDashboard: React.FC = () => {
                             title={activeTab === 'pending' ? 'No pending projects' : 'No projects found'}
                             description={activeTab === 'pending' ? 'All projects have been reviewed!' : 'No projects match your search'}
                         />
+                    )}
+                    {activeTab !== 'instructors' && pages > 1 && (
+                        <div className="flex items-center justify-center gap-3 mt-6">
+                            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                                <ChevronLeft className="h-4 w-4 mr-1" /> Previous
+                            </Button>
+                            <span className="text-sm text-muted-foreground">Page {page} of {pages}</span>
+                            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
+                                Next <ChevronRight className="h-4 w-4 ml-1" />
+                            </Button>
+                        </div>
                     )}
                 </motion.div>
             </div>
