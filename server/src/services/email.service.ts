@@ -24,13 +24,17 @@ const parseFrom = (raw: string): { name: string; email: string } => {
 const isResendDevAddress = (value: string): boolean =>
     value.toLowerCase().includes('resend.dev');
 
+const envValue = (key: string): string =>
+    (process.env[key] || '').trim().replace(/^["']|["']$/g, '');
+
 const getVerifiedGmailFrom = (): { name: string; email: string } | null => {
-    const configured = process.env.EMAIL_FROM || '';
+    const configured = envValue('EMAIL_FROM');
     if (configured && !isResendDevAddress(configured)) {
         return parseFrom(configured.includes('<') ? configured : `Student Showcase <${configured}>`);
     }
-    if (process.env.EMAIL_USER) {
-        return { name: 'Student Showcase', email: process.env.EMAIL_USER };
+    const emailUser = envValue('EMAIL_USER');
+    if (emailUser) {
+        return { name: 'Student Showcase', email: emailUser };
     }
     return null;
 };
@@ -75,11 +79,17 @@ const getTransporter = () => {
     return _transporter;
 };
 
-const sendViaBrevo = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
-    const apiKey = process.env.BREVO_API_KEY;
+type SendAttempt = { sent: true } | { sent: false; error: string };
+
+const sendViaBrevo = async (mailOptions: nodemailer.SendMailOptions): Promise<SendAttempt> => {
+    const apiKey = envValue('BREVO_API_KEY');
+    if (!apiKey) {
+        return { sent: false, error: 'BREVO_API_KEY is not set on Render' };
+    }
+
     const from = getVerifiedGmailFrom();
-    if (!apiKey || !from?.email) {
-        return false;
+    if (!from?.email) {
+        return { sent: false, error: 'EMAIL_USER is not set. Use the same Gmail you verified in Brevo.' };
     }
 
     const to = mailOptions.to;
@@ -103,10 +113,16 @@ const sendViaBrevo = async (mailOptions: nodemailer.SendMailOptions): Promise<bo
     if (!response.ok) {
         const detail = await response.text();
         console.error('Brevo API error:', response.status, detail);
-        return false;
+        if (response.status === 401 || response.status === 403) {
+            return { sent: false, error: 'Brevo API key is invalid. Create a new key under SMTP & API → API Keys.' };
+        }
+        if (detail.toLowerCase().includes('sender') || response.status === 400) {
+            return { sent: false, error: `Brevo rejected the sender ${from.email}. Verify that Gmail in Brevo → Senders.` };
+        }
+        return { sent: false, error: 'Brevo could not send the email. Check Render logs for the Brevo API error.' };
     }
 
-    return true;
+    return { sent: true };
 };
 
 const sendViaSendGrid = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
@@ -174,43 +190,51 @@ const sendViaResend = async (mailOptions: nodemailer.SendMailOptions): Promise<b
     return true;
 };
 
-const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
-    if (process.env.BREVO_API_KEY) {
+const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<SendAttempt> => {
+    if (envValue('BREVO_API_KEY')) {
         try {
-            const sent = await sendViaBrevo(mailOptions);
-            if (sent) {
-                return true;
+            const result = await sendViaBrevo(mailOptions);
+            if (result.sent) {
+                return result;
             }
+            if (process.env.NODE_ENV === 'production') {
+                return result;
+            }
+            console.warn('Brevo failed, trying next provider:', result.error);
         } catch (error) {
             console.error('Brevo send failed:', error);
+            if (process.env.NODE_ENV === 'production') {
+                return { sent: false, error: 'Brevo request failed. Check Render logs.' };
+            }
         }
+    } else if (process.env.NODE_ENV === 'production') {
+        return { sent: false, error: 'BREVO_API_KEY is not set on Render' };
     }
 
-    if (process.env.SENDGRID_API_KEY) {
+    if (envValue('SENDGRID_API_KEY')) {
         try {
             const sent = await sendViaSendGrid(mailOptions);
             if (sent) {
-                return true;
+                return { sent: true };
             }
         } catch (error) {
             console.error('SendGrid send failed:', error);
         }
     }
 
-    if (process.env.RESEND_API_KEY) {
+    if (envValue('RESEND_API_KEY')) {
         try {
             const sent = await sendViaResend(mailOptions);
             if (sent) {
-                return true;
+                return { sent: true };
             }
         } catch (error) {
             console.error('Resend send failed:', error);
         }
     }
 
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-        console.warn('No working email provider; email not sent');
-        return false;
+    if (process.env.NODE_ENV === 'production' || !envValue('EMAIL_USER') || !envValue('EMAIL_PASS')) {
+        return { sent: false, error: 'BREVO_API_KEY is not set on Render' };
     }
 
     try {
@@ -218,10 +242,10 @@ const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<bo
             ...mailOptions,
             from: getSmtpFrom(),
         });
-        return true;
+        return { sent: true };
     } catch (error) {
         console.error('SMTP send failed:', error);
-        return false;
+        return { sent: false, error: 'Could not send the verification email' };
     }
 };
 
@@ -229,7 +253,7 @@ export const sendVerificationEmail = async (
     email: string,
     name: string,
     token: string
-): Promise<boolean> => {
+): Promise<SendAttempt> => {
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
     const verificationLink = `${clientUrl}/verify-email/${token}`;
     const safeName = escapeHtml(name);

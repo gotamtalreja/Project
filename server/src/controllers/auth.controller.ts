@@ -118,10 +118,10 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
                 await existingUser.save();
 
                 const emailed = await sendVerificationEmail(email, existingUser.name, token);
-                if (!emailed) {
+                if (!emailed.sent) {
                     res.status(200).json({
                         success: true,
-                        message: 'Account saved, but the verification email could not be sent. On Render, add BREVO_API_KEY after verifying your Gmail as a sender.',
+                        message: `Account saved, but the verification email could not be sent. ${emailed.error}`,
                         needsVerification: true
                     });
                     return;
@@ -157,10 +157,10 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
         await user.save();
 
         const emailed = await sendVerificationEmail(email, name, token);
-        if (!emailed) {
+        if (!emailed.sent) {
             res.status(201).json({
                 success: true,
-                message: 'Account created, but the verification email could not be sent. On Render, add BREVO_API_KEY after verifying your Gmail as a sender.',
+                message: `Account created, but the verification email could not be sent. ${emailed.error}`,
                 needsVerification: true
             });
             return;
@@ -271,10 +271,10 @@ export const resendVerification = async (req: Request, res: Response): Promise<v
         await user.save();
 
         const emailed = await sendVerificationEmail(email, user.name, token);
-        if (!emailed) {
+        if (!emailed.sent) {
             res.status(500).json({
                 success: false,
-                message: 'Could not send the verification email. On Render, add BREVO_API_KEY after verifying your Gmail as a sender.'
+                message: emailed.error
             });
             return;
         }
