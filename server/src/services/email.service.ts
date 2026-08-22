@@ -24,7 +24,7 @@ const parseFrom = (raw: string): { name: string; email: string } => {
 const isResendDevAddress = (value: string): boolean =>
     value.toLowerCase().includes('resend.dev');
 
-const getSendGridFrom = (): { name: string; email: string } | null => {
+const getVerifiedGmailFrom = (): { name: string; email: string } | null => {
     const configured = process.env.EMAIL_FROM || '';
     if (configured && !isResendDevAddress(configured)) {
         return parseFrom(configured.includes('<') ? configured : `Student Showcase <${configured}>`);
@@ -75,9 +75,43 @@ const getTransporter = () => {
     return _transporter;
 };
 
+const sendViaBrevo = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
+    const apiKey = process.env.BREVO_API_KEY;
+    const from = getVerifiedGmailFrom();
+    if (!apiKey || !from?.email) {
+        return false;
+    }
+
+    const to = mailOptions.to;
+    const recipients = (Array.isArray(to) ? to.map(String) : [String(to)]).map((email) => ({ email }));
+
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+            'api-key': apiKey,
+            accept: 'application/json',
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            sender: from,
+            to: recipients,
+            subject: mailOptions.subject,
+            htmlContent: mailOptions.html,
+        }),
+    });
+
+    if (!response.ok) {
+        const detail = await response.text();
+        console.error('Brevo API error:', response.status, detail);
+        return false;
+    }
+
+    return true;
+};
+
 const sendViaSendGrid = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
     const apiKey = process.env.SENDGRID_API_KEY;
-    const from = getSendGridFrom();
+    const from = getVerifiedGmailFrom();
     if (!apiKey || !from?.email) {
         return false;
     }
@@ -141,6 +175,17 @@ const sendViaResend = async (mailOptions: nodemailer.SendMailOptions): Promise<b
 };
 
 const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
+    if (process.env.BREVO_API_KEY) {
+        try {
+            const sent = await sendViaBrevo(mailOptions);
+            if (sent) {
+                return true;
+            }
+        } catch (error) {
+            console.error('Brevo send failed:', error);
+        }
+    }
+
     if (process.env.SENDGRID_API_KEY) {
         try {
             const sent = await sendViaSendGrid(mailOptions);
