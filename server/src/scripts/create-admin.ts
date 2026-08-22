@@ -12,7 +12,7 @@ const createAdmin = async () => {
         await mongoose.connect(process.env.MONGODB_URI!);
         console.log('Connected to MongoDB');
 
-        const email = process.argv[2];
+        const email = process.argv[2]?.trim().toLowerCase();
         if (!email) {
             console.log('Usage: npx ts-node src/scripts/create-admin.ts <email>');
             console.log('  This will promote an existing user to admin, or create a new admin account.');
@@ -24,6 +24,8 @@ const createAdmin = async () => {
 
         if (existingUser) {
             existingUser.role = 'admin';
+            existingUser.isVerified = true;
+            existingUser.isApproved = true;
             await existingUser.save();
             console.log(`✅ User "${existingUser.name}" (${email}) promoted to admin!`);
         } else {
@@ -38,7 +40,8 @@ const createAdmin = async () => {
                 email,
                 password,
                 role: 'admin',
-                isVerified: true
+                isVerified: true,
+                isApproved: true
             });
             // [FIX C-03] Don't log plaintext password
             console.log(`✅ Admin account created: ${admin.email}`);

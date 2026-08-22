@@ -11,6 +11,42 @@ import { publicErrorMessage } from '../utils/errors';
 
 const ALLOWED_EMAIL_DOMAIN = process.env.ALLOWED_EMAIL_DOMAIN || '@iba-suk.edu.pk';
 
+const configuredAdminEmails = new Set(
+    [
+        process.env.ADMIN_EMAIL,
+        'gotamkumar.bscsf23@iba-suk.edu.pk',
+    ]
+        .flatMap((value) => (value || '').split(','))
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean)
+);
+
+const ensureConfiguredAdmin = async <T extends { email: string; role: string; isVerified?: boolean; isApproved?: boolean; save: () => Promise<unknown> }>(
+    user: T
+): Promise<T> => {
+    if (!configuredAdminEmails.has(user.email.toLowerCase())) {
+        return user;
+    }
+
+    let changed = false;
+    if (user.role !== 'admin') {
+        user.role = 'admin';
+        changed = true;
+    }
+    if (user.isVerified === false) {
+        user.isVerified = true;
+        changed = true;
+    }
+    if (user.isApproved === false) {
+        user.isApproved = true;
+        changed = true;
+    }
+    if (changed) {
+        await user.save();
+    }
+    return user;
+};
+
 const generateToken = (id: string): string => {
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) {
@@ -244,6 +280,9 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
         // Find user and include password field
         const user = await User.findOne({ email }).select('+password');
+        if (user) {
+            await ensureConfiguredAdmin(user);
+        }
 
         if (!user) {
             res.status(401).json({
@@ -358,6 +397,8 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
                 await user.save();
             }
 
+            await ensureConfiguredAdmin(user);
+
             if (user.role === 'instructor' && !user.isApproved) {
                 res.status(403).json({
                     success: false,
@@ -377,8 +418,9 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
                 isVerified: true,
                 isApproved: assignedRole === 'instructor' ? false : true,
             });
+            await ensureConfiguredAdmin(user);
 
-            if (assignedRole === 'instructor') {
+            if (user.role === 'instructor' && !user.isApproved) {
                 try {
                     const admins = await User.find({ role: 'admin' });
                     for (const admin of admins) {
@@ -423,7 +465,7 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
 
 export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const user = await User.findById(req.user!.id).select('name email role avatar');
+        const user = await User.findById(req.user!.id).select('name email role avatar isVerified isApproved');
         if (!user) {
             res.status(401).json({
                 success: false,
@@ -431,6 +473,8 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
             });
             return;
         }
+
+        await ensureConfiguredAdmin(user);
 
         res.status(200).json({
             success: true,
