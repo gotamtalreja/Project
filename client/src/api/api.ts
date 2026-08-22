@@ -1,7 +1,15 @@
 import axios from 'axios';
 
+const apiBaseUrl = import.meta.env.VITE_API_URL || '/api';
+
+if (import.meta.env.PROD && !import.meta.env.VITE_API_URL) {
+    console.error(
+        'VITE_API_URL is missing. Set it on Vercel to https://YOUR-RENDER-URL/api and redeploy.'
+    );
+}
+
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || '/api',
+    baseURL: apiBaseUrl,
     withCredentials: true,
     headers: {
         'Content-Type': 'application/json',

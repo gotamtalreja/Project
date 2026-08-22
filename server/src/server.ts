@@ -24,10 +24,28 @@ if (process.env.NODE_ENV === 'production') {
 
 connectDB();
 
-app.use(helmet());
+app.use(helmet({
+    // Required for Vercel (frontend) → Render (API) cross-origin fetches
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+}));
+
+const allowedOrigins = new Set(
+    (process.env.CLIENT_URL || 'http://localhost:5173')
+        .split(',')
+        .map((origin) => origin.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
+);
+
 app.use(cors({
-    origin: (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map(s => s.trim()),
-    credentials: true
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.has(origin)) {
+            callback(null, true);
+            return;
+        }
+        callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
+    credentials: true,
 }));
 app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
