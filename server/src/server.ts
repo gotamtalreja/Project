@@ -76,6 +76,7 @@ app.use('/api/auth/signup', authLimiter);
 app.use('/api/auth/google', authLimiter);
 app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/resend-verification', authLimiter);
+app.use('/api/auth/password', authLimiter);
 
 app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);

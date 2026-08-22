@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { signup, login, getInstructors, googleLogin, verifyEmail, resendVerification, forgotPassword, resetPassword, getPendingInstructors, approveInstructor, rejectInstructor, getMe, logout } from '../controllers/auth.controller';
+import { signup, login, getInstructors, googleLogin, verifyEmail, resendVerification, forgotPassword, resetPassword, getPendingInstructors, approveInstructor, rejectInstructor, getMe, logout, updateProfile, changePassword } from '../controllers/auth.controller';
 import { validate } from '../middleware/validation.middleware';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { roleMiddleware } from '../middleware/role.middleware';
@@ -37,6 +37,14 @@ router.post('/google', [
     validate
 ], googleLogin);
 router.get('/me', authMiddleware, getMe);
+router.put('/profile', authMiddleware, [
+    body('name').trim().notEmpty().withMessage('Name is required').isLength({ min: 2 }).withMessage('Name must be at least 2 characters'),
+    validate
+], updateProfile);
+router.put('/password', authMiddleware, [
+    body('newPassword').isLength({ min: 8 }).withMessage('New password must be at least 8 characters long'),
+    validate
+], changePassword);
 router.post('/logout', logout);
 
 // Password reset routes

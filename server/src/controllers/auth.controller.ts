@@ -55,12 +55,13 @@ const generateToken = (id: string): string => {
     return jwt.sign({ id }, jwtSecret, { expiresIn: '1d' });
 };
 
-const toAuthUser = (user: { _id: unknown; name: string; email: string; role: string; avatar?: string }) => ({
+const toAuthUser = (user: { _id: unknown; name: string; email: string; role: string; avatar?: string; password?: string }) => ({
     id: user._id,
     name: user.name,
     email: user.email,
     role: user.role,
     avatar: user.avatar,
+    hasPassword: Boolean(user.password),
 });
 
 const issueSession = (res: Response, user: { _id: unknown; name: string; email: string; role: string; avatar?: string }) => {
@@ -407,7 +408,7 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
             return;
         }
 
-        let user = await User.findOne({ email });
+        let user = await User.findOne({ email }).select('+password');
 
         if (user) {
             if (!user.googleId) {
@@ -485,7 +486,7 @@ export const googleLogin = async (req: Request, res: Response): Promise<void> =>
 
 export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const user = await User.findById(req.user!.id).select('name email role avatar isVerified isApproved');
+        const user = await User.findById(req.user!.id).select('+password');
         if (!user) {
             res.status(401).json({
                 success: false,
@@ -507,6 +508,104 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
         res.status(500).json({
             success: false,
             message: publicErrorMessage(error, 'Server error fetching profile')
+        });
+    }
+};
+
+export const updateProfile = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+        if (name.length < 2) {
+            res.status(400).json({
+                success: false,
+                message: 'Name must be at least 2 characters long'
+            });
+            return;
+        }
+
+        const user = await User.findById(req.user!.id).select('+password');
+        if (!user) {
+            res.status(401).json({
+                success: false,
+                message: 'User not found'
+            });
+            return;
+        }
+
+        user.name = name;
+        await user.save();
+
+        res.status(200).json({
+            success: true,
+            message: 'Profile updated',
+            data: {
+                user: toAuthUser(user)
+            }
+        });
+    } catch (error: unknown) {
+        console.error('Update profile error:', error);
+        res.status(500).json({
+            success: false,
+            message: publicErrorMessage(error, 'Server error updating profile')
+        });
+    }
+};
+
+export const changePassword = async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+        const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+        const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+        if (newPassword.length < 8) {
+            res.status(400).json({
+                success: false,
+                message: 'New password must be at least 8 characters long'
+            });
+            return;
+        }
+
+        const user = await User.findById(req.user!.id).select('+password googleId');
+        if (!user) {
+            res.status(401).json({
+                success: false,
+                message: 'User not found'
+            });
+            return;
+        }
+
+        if (user.password) {
+            if (!currentPassword) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Current password is required'
+                });
+                return;
+            }
+            const matches = await user.comparePassword(currentPassword);
+            if (!matches) {
+                res.status(400).json({
+                    success: false,
+                    message: 'Current password is incorrect'
+                });
+                return;
+            }
+        }
+
+        user.password = newPassword;
+        await user.save();
+
+        res.status(200).json({
+            success: true,
+            message: user.googleId && !currentPassword ? 'Password added' : 'Password updated',
+            data: {
+                user: toAuthUser(user)
+            }
+        });
+    } catch (error: unknown) {
+        console.error('Change password error:', error);
+        res.status(500).json({
+            success: false,
+            message: publicErrorMessage(error, 'Server error changing password')
         });
     }
 };

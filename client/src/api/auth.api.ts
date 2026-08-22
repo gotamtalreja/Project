@@ -18,6 +18,7 @@ export interface AuthUser {
     email: string;
     role: string;
     avatar?: string;
+    hasPassword?: boolean;
 }
 
 export interface AuthResponse {
@@ -71,6 +72,19 @@ export const authAPI = {
 
     logout: async (): Promise<void> => {
         await api.post('/auth/logout');
+    },
+
+    updateProfile: async (name: string): Promise<AuthUser> => {
+        const response = await api.put('/auth/profile', { name });
+        return response.data.data.user;
+    },
+
+    changePassword: async (data: { currentPassword?: string; newPassword: string }): Promise<{ message: string; user: AuthUser }> => {
+        const response = await api.put('/auth/password', data);
+        return {
+            message: response.data.message,
+            user: response.data.data.user,
+        };
     },
 
     getInstructors: async (): Promise<Instructor[]> => {

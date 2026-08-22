@@ -9,6 +9,8 @@ interface AuthContextType {
     signup: (data: SignupData) => Promise<{ needsVerification: boolean; message: string; user?: AuthUser; pendingApproval?: boolean }>;
     googleLogin: (token: string, role?: string) => Promise<AuthUser>;
     logout: () => Promise<void>;
+    updateProfile: (name: string) => Promise<AuthUser>;
+    changePassword: (data: { currentPassword?: string; newPassword: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -93,6 +95,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setUser(null);
     };
 
+    const updateProfile = async (name: string): Promise<AuthUser> => {
+        try {
+            const nextUser = await authAPI.updateProfile(name);
+            setUser(nextUser);
+            return nextUser;
+        } catch (error: any) {
+            throw new Error(error.response?.data?.message || 'Failed to update profile');
+        }
+    };
+
+    const changePassword = async (data: { currentPassword?: string; newPassword: string }): Promise<void> => {
+        try {
+            const result = await authAPI.changePassword(data);
+            setUser(result.user);
+        } catch (error: any) {
+            throw new Error(error.response?.data?.message || 'Failed to update password');
+        }
+    };
+
     const value = {
         user,
         isAuthenticated: !!user,
@@ -101,6 +122,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         signup,
         googleLogin,
         logout,
+        updateProfile,
+        changePassword,
     };
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

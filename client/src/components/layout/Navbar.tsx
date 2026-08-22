@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Rocket, Moon, Sun, LogOut, User, LayoutDashboard, Menu, X } from 'lucide-react';
+import { Rocket, Moon, Sun, LogOut, User, LayoutDashboard, Menu, X, Settings } from 'lucide-react';
 import NotificationBell from '../common/NotificationBell';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -61,13 +61,22 @@ const Navbar: React.FC = () => {
                                     Dashboard
                                 </Link>
                                 <NotificationBell />
-                                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-secondary">
+                                <Link
+                                    to="/settings"
+                                    className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-secondary hover:bg-secondary/80 transition-colors"
+                                    title="Account settings"
+                                >
                                     <User className="h-4 w-4" />
                                     <span className="text-sm font-medium">{user?.name}</span>
                                     <span className="text-xs px-2 py-0.5 rounded-full bg-primary text-primary-foreground">
                                         {user?.role}
                                     </span>
-                                </div>
+                                </Link>
+                                <Link to="/settings">
+                                    <Button variant="ghost" size="icon" title="Settings">
+                                        <Settings className="h-5 w-5" />
+                                    </Button>
+                                </Link>
                                 <Button variant="ghost" size="icon" onClick={handleLogout} title="Logout">
                                     <LogOut className="h-5 w-5" />
                                 </Button>
@@ -131,6 +140,14 @@ const Navbar: React.FC = () => {
                                     <div className="py-2">
                                         <NotificationBell />
                                     </div>
+                                    <Link
+                                        to="/settings"
+                                        className="flex items-center gap-2 text-sm font-medium hover:text-primary transition-colors py-2"
+                                        onClick={() => setMobileMenuOpen(false)}
+                                    >
+                                        <Settings className="h-4 w-4" />
+                                        Settings
+                                    </Link>
                                     <div className="flex items-center gap-2 py-2">
                                         <User className="h-4 w-4" />
                                         <span className="text-sm font-medium">{user?.name}</span>
