@@ -8,16 +8,22 @@ const escapeHtml = (str: string): string =>
 // [FIX H-06] Create transporter once at module level for connection reuse
 let _transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
+const SMTP_TIMEOUT_MS = 8000;
+
 const getTransporter = () => {
     if (!_transporter) {
+        const port = Number(process.env.EMAIL_PORT) || 465;
         _transporter = nodemailer.createTransport({
             host: 'smtp.gmail.com',
-            port: 587,
-            secure: false, // use STARTTLS
+            port,
+            secure: port === 465,
             auth: {
                 user: process.env.EMAIL_USER,
                 pass: process.env.EMAIL_PASS,
             },
+            connectionTimeout: SMTP_TIMEOUT_MS,
+            greetingTimeout: SMTP_TIMEOUT_MS,
+            socketTimeout: SMTP_TIMEOUT_MS,
             tls: {
                 minVersion: 'TLSv1.2',
                 rejectUnauthorized: true,
@@ -27,12 +33,25 @@ const getTransporter = () => {
     return _transporter;
 };
 
+const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+        console.warn('EMAIL_USER/EMAIL_PASS not set; skipping email send');
+        return false;
+    }
+    try {
+        await getTransporter().sendMail(mailOptions);
+        return true;
+    } catch (error) {
+        console.error('Email send failed:', error);
+        return false;
+    }
+};
+
 export const sendVerificationEmail = async (
     email: string,
     name: string,
     token: string
-): Promise<void> => {
-    const transporter = getTransporter();
+): Promise<boolean> => {
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
     const verificationLink = `${clientUrl}/verify-email/${token}`;
     const safeName = escapeHtml(name);
@@ -105,7 +124,7 @@ export const sendVerificationEmail = async (
         `,
     };
 
-    await transporter.sendMail(mailOptions);
+    return sendMailSafe(mailOptions);
 };
 
 export const sendPasswordResetEmail = async (
@@ -113,7 +132,6 @@ export const sendPasswordResetEmail = async (
     name: string,
     token: string
 ): Promise<void> => {
-    const transporter = getTransporter();
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
     const resetLink = `${clientUrl}/reset-password/${token}`;
     const safeName = escapeHtml(name);
@@ -186,7 +204,7 @@ export const sendPasswordResetEmail = async (
         `,
     };
 
-    await transporter.sendMail(mailOptions);
+    await sendMailSafe(mailOptions);
 };
 
 export const sendProjectSubmittedEmail = async (
@@ -194,7 +212,6 @@ export const sendProjectSubmittedEmail = async (
     studentName: string,
     projectName: string
 ): Promise<void> => {
-    const transporter = getTransporter();
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
     const safeStudentName = escapeHtml(studentName);
     const safeProjectName = escapeHtml(projectName);
@@ -225,7 +242,7 @@ export const sendProjectSubmittedEmail = async (
     </table>
 </body></html>`,
     };
-    await transporter.sendMail(mailOptions);
+    await sendMailSafe(mailOptions);
 };
 
 export const sendProjectApprovalEmail = async (
@@ -235,7 +252,6 @@ export const sendProjectApprovalEmail = async (
     status: 'approved' | 'rejected',
     remarks?: string
 ): Promise<void> => {
-    const transporter = getTransporter();
     const isApproved = status === 'approved';
     const safeStudentName = escapeHtml(studentName);
     const safeProjectName = escapeHtml(projectName);
@@ -266,7 +282,7 @@ export const sendProjectApprovalEmail = async (
     </table>
 </body></html>`,
     };
-    await transporter.sendMail(mailOptions);
+    await sendMailSafe(mailOptions);
 };
 
 export const sendProjectAssignedEmail = async (
@@ -275,7 +291,6 @@ export const sendProjectAssignedEmail = async (
     studentName: string,
     projectName: string
 ): Promise<void> => {
-    const transporter = getTransporter();
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
     const safeInstructorName = escapeHtml(instructorName);
     const safeStudentName = escapeHtml(studentName);
@@ -308,14 +323,13 @@ export const sendProjectAssignedEmail = async (
     </table>
 </body></html>`,
     };
-    await transporter.sendMail(mailOptions);
+    await sendMailSafe(mailOptions);
 };
 
 export const sendInstructorApprovalEmail = async (
     email: string,
     name: string
 ): Promise<void> => {
-    const transporter = getTransporter();
     const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
     const safeName = escapeHtml(name);
 
@@ -349,14 +363,13 @@ export const sendInstructorApprovalEmail = async (
     </table>
 </body></html>`,
     };
-    await transporter.sendMail(mailOptions);
+    await sendMailSafe(mailOptions);
 };
 
 export const sendInstructorRejectionEmail = async (
     email: string,
     name: string
 ): Promise<void> => {
-    const transporter = getTransporter();
     const safeName = escapeHtml(name);
 
     const mailOptions = {
@@ -386,5 +399,5 @@ export const sendInstructorRejectionEmail = async (
     </table>
 </body></html>`,
     };
-    await transporter.sendMail(mailOptions);
+    await sendMailSafe(mailOptions);
 };

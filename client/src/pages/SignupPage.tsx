@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { UserPlus, Mail, Lock, User, Loader2, CheckCircle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +23,7 @@ const SignupPage: React.FC = () => {
 
     const { signup } = useAuth();
     const { showToast } = useToast();
+    const navigate = useNavigate();
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -59,6 +60,9 @@ const SignupPage: React.FC = () => {
             if (result.needsVerification) {
                 setEmailSent(true);
                 showToast('success', result.message);
+            } else {
+                showToast('success', result.message || 'Account created. You can log in now.');
+                navigate('/login');
             }
         } catch (error: any) {
             showToast('error', error.message || 'Signup failed');

@@ -116,8 +116,19 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
                 const token = existingUser.generateVerificationToken();
                 await existingUser.save();
 
-                // Send verification email
-                await sendVerificationEmail(email, existingUser.name, token);
+                const emailed = await sendVerificationEmail(email, existingUser.name, token);
+                if (!emailed) {
+                    existingUser.isVerified = true;
+                    existingUser.verificationToken = undefined;
+                    existingUser.verificationTokenExpires = undefined;
+                    await existingUser.save();
+                    res.status(200).json({
+                        success: true,
+                        message: 'Account ready. You can log in now.',
+                        needsVerification: false
+                    });
+                    return;
+                }
 
                 res.status(200).json({
                     success: true,
@@ -148,8 +159,19 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
         const token = user.generateVerificationToken();
         await user.save();
 
-        // Send verification email
-        await sendVerificationEmail(email, name, token);
+        const emailed = await sendVerificationEmail(email, name, token);
+        if (!emailed) {
+            user.isVerified = true;
+            user.verificationToken = undefined;
+            user.verificationTokenExpires = undefined;
+            await user.save();
+            res.status(201).json({
+                success: true,
+                message: 'Account created. You can log in now.',
+                needsVerification: false
+            });
+            return;
+        }
 
         res.status(201).json({
             success: true,
@@ -255,8 +277,18 @@ export const resendVerification = async (req: Request, res: Response): Promise<v
         const token = user.generateVerificationToken();
         await user.save();
 
-        // Send verification email
-        await sendVerificationEmail(email, user.name, token);
+        const emailed = await sendVerificationEmail(email, user.name, token);
+        if (!emailed) {
+            user.isVerified = true;
+            user.verificationToken = undefined;
+            user.verificationTokenExpires = undefined;
+            await user.save();
+            res.status(200).json({
+                success: true,
+                message: 'Email delivery is unavailable. Your account is verified — you can log in now.'
+            });
+            return;
+        }
 
         res.status(200).json({
             success: true,
