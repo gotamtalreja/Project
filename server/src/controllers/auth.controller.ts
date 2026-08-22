@@ -121,7 +121,7 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
                 if (!emailed) {
                     res.status(200).json({
                         success: true,
-                        message: 'Account saved, but the verification email could not be sent. Use Resend below, and check spam.',
+                        message: 'Account saved, but the verification email could not be sent. On Render, add SENDGRID_API_KEY after verifying your Gmail as a Single Sender.',
                         needsVerification: true
                     });
                     return;
@@ -160,7 +160,7 @@ export const signup = async (req: Request, res: Response): Promise<void> => {
         if (!emailed) {
             res.status(201).json({
                 success: true,
-                message: 'Account created, but the verification email could not be sent. Use Resend below, and check spam.',
+                message: 'Account created, but the verification email could not be sent. On Render, add SENDGRID_API_KEY after verifying your Gmail as a Single Sender.',
                 needsVerification: true
             });
             return;
@@ -274,7 +274,7 @@ export const resendVerification = async (req: Request, res: Response): Promise<v
         if (!emailed) {
             res.status(500).json({
                 success: false,
-                message: 'Could not send the verification email. Please try again in a minute.'
+                message: 'Could not send the verification email. On Render, add SENDGRID_API_KEY after verifying your Gmail as a Single Sender.'
             });
             return;
         }

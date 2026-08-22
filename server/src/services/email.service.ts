@@ -10,12 +10,44 @@ let _transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 const SMTP_TIMEOUT_MS = 8000;
 
-const getFromAddress = (): string => {
-    if (process.env.EMAIL_FROM) {
-        return process.env.EMAIL_FROM;
+const parseFrom = (raw: string): { name: string; email: string } => {
+    const match = raw.match(/^(.*)<([^>]+)>\s*$/);
+    if (match) {
+        return {
+            name: match[1].replace(/"/g, '').trim() || 'Student Showcase',
+            email: match[2].trim(),
+        };
     }
-    if (process.env.RESEND_API_KEY) {
-        return 'Student Showcase <beth.t@example.com>';
+    return { name: 'Student Showcase', email: raw.trim() };
+};
+
+const isResendDevAddress = (value: string): boolean =>
+    value.toLowerCase().includes('resend.dev');
+
+const getSendGridFrom = (): { name: string; email: string } | null => {
+    const configured = process.env.EMAIL_FROM || '';
+    if (configured && !isResendDevAddress(configured)) {
+        return parseFrom(configured.includes('<') ? configured : `Student Showcase <${configured}>`);
+    }
+    if (process.env.EMAIL_USER) {
+        return { name: 'Student Showcase', email: process.env.EMAIL_USER };
+    }
+    return null;
+};
+
+const getResendFrom = (): string => {
+    const configured = process.env.EMAIL_FROM || '';
+    if (configured && !configured.toLowerCase().includes('@gmail.') && !configured.toLowerCase().includes('@googlemail.')) {
+        return configured.includes('<') ? configured : `Student Showcase <${configured}>`;
+    }
+    return 'Student Showcase <beth.t@example.com>';
+};
+
+const getSmtpFrom = (): string => {
+    if (process.env.EMAIL_FROM && !isResendDevAddress(process.env.EMAIL_FROM)) {
+        return process.env.EMAIL_FROM.includes('<')
+            ? process.env.EMAIL_FROM
+            : `Student Showcase <${process.env.EMAIL_FROM}>`;
     }
     return `Student Showcase <${process.env.EMAIL_USER}>`;
 };
@@ -43,6 +75,39 @@ const getTransporter = () => {
     return _transporter;
 };
 
+const sendViaSendGrid = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
+    const apiKey = process.env.SENDGRID_API_KEY;
+    const from = getSendGridFrom();
+    if (!apiKey || !from?.email) {
+        return false;
+    }
+
+    const to = mailOptions.to;
+    const recipients = (Array.isArray(to) ? to.map(String) : [String(to)]).map((email) => ({ email }));
+
+    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            personalizations: [{ to: recipients }],
+            from,
+            subject: mailOptions.subject,
+            content: [{ type: 'text/html', value: mailOptions.html }],
+        }),
+    });
+
+    if (!response.ok) {
+        const detail = await response.text();
+        console.error('SendGrid API error:', response.status, detail);
+        return false;
+    }
+
+    return true;
+};
+
 const sendViaResend = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
     const apiKey = process.env.RESEND_API_KEY;
     if (!apiKey) {
@@ -59,7 +124,7 @@ const sendViaResend = async (mailOptions: nodemailer.SendMailOptions): Promise<b
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-            from: mailOptions.from,
+            from: getResendFrom(),
             to: recipients,
             subject: mailOptions.subject,
             html: mailOptions.html,
@@ -76,14 +141,20 @@ const sendViaResend = async (mailOptions: nodemailer.SendMailOptions): Promise<b
 };
 
 const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<boolean> => {
-    const payload = {
-        ...mailOptions,
-        from: getFromAddress(),
-    };
+    if (process.env.SENDGRID_API_KEY) {
+        try {
+            const sent = await sendViaSendGrid(mailOptions);
+            if (sent) {
+                return true;
+            }
+        } catch (error) {
+            console.error('SendGrid send failed:', error);
+        }
+    }
 
     if (process.env.RESEND_API_KEY) {
         try {
-            const sent = await sendViaResend(payload);
+            const sent = await sendViaResend(mailOptions);
             if (sent) {
                 return true;
             }
@@ -93,12 +164,15 @@ const sendMailSafe = async (mailOptions: nodemailer.SendMailOptions): Promise<bo
     }
 
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-        console.warn('No Resend API key or SMTP credentials; email not sent');
+        console.warn('No working email provider; email not sent');
         return false;
     }
 
     try {
-        await getTransporter().sendMail(payload);
+        await getTransporter().sendMail({
+            ...mailOptions,
+            from: getSmtpFrom(),
+        });
         return true;
     } catch (error) {
         console.error('SMTP send failed:', error);
@@ -116,7 +190,7 @@ export const sendVerificationEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: getFromAddress(),
+        from: getSmtpFrom(),
         to: email,
         subject: '✉️ Verify Your Email - Student Showcase',
         html: `
@@ -196,7 +270,7 @@ export const sendPasswordResetEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: getFromAddress(),
+        from: getSmtpFrom(),
         to: email,
         subject: '🔑 Reset Your Password - Student Showcase',
         html: `
@@ -276,7 +350,7 @@ export const sendProjectSubmittedEmail = async (
     const safeProjectName = escapeHtml(projectName);
 
     const mailOptions = {
-        from: getFromAddress(),
+        from: getSmtpFrom(),
         to: adminEmail,
         subject: `📋 New Project Submitted - ${safeProjectName}`,
         html: `
@@ -317,7 +391,7 @@ export const sendProjectApprovalEmail = async (
     const safeRemarks = remarks ? escapeHtml(remarks) : '';
 
     const mailOptions = {
-        from: getFromAddress(),
+        from: getSmtpFrom(),
         to: studentEmail,
         subject: `${isApproved ? '✅' : '❌'} Project "${safeProjectName}" ${isApproved ? 'Approved' : 'Rejected'}`,
         html: `
@@ -356,7 +430,7 @@ export const sendProjectAssignedEmail = async (
     const safeProjectName = escapeHtml(projectName);
 
     const mailOptions = {
-        from: getFromAddress(),
+        from: getSmtpFrom(),
         to: instructorEmail,
         subject: `📚 New Project Assigned - ${safeProjectName}`,
         html: `
@@ -393,7 +467,7 @@ export const sendInstructorApprovalEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: getFromAddress(),
+        from: getSmtpFrom(),
         to: email,
         subject: '✅ Your Instructor Account Has Been Approved!',
         html: `
@@ -432,7 +506,7 @@ export const sendInstructorRejectionEmail = async (
     const safeName = escapeHtml(name);
 
     const mailOptions = {
-        from: getFromAddress(),
+        from: getSmtpFrom(),
         to: email,
         subject: '❌ Your Instructor Account Registration',
         html: `
