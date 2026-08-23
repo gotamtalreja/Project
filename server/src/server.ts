@@ -30,6 +30,19 @@ app.use(helmet({
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
 }));
 
+const healthHandler = (_req: Request, res: Response) => {
+    res.status(200).json({
+        success: true,
+        status: 'ok',
+        message: 'Server is running',
+        timestamp: new Date().toISOString(),
+    });
+};
+
+// Registered before CORS so uptime monitors can ping without an Origin header
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
+
 const allowedOrigins = new Set(
     (process.env.CLIENT_URL || 'http://localhost:5173')
         .split(',')
@@ -54,7 +67,7 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 const generalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 400,
-    skip: (req) => req.path === '/api/health' || req.path.startsWith('/api/notifications'),
+    skip: (req) => req.path === '/health' || req.path === '/api/health' || req.path.startsWith('/api/notifications'),
     message: { success: false, message: 'Too many requests, please try again later.' }
 });
 app.use(generalLimiter);
@@ -81,14 +94,6 @@ app.use('/api/auth/password', authLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/notifications', notificationRoutes);
-
-app.get('/api/health', (req: Request, res: Response) => {
-    res.status(200).json({
-        success: true,
-        message: 'Server is running',
-        timestamp: new Date().toISOString()
-    });
-});
 
 app.use((req: Request, res: Response) => {
     res.status(404).json({
